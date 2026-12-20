@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -52,8 +53,37 @@ header{
 .status-tag.elder{background:#5e35b1;}
 .status-tag.vip{background:var(--vip);}
 .status-tag.coin{background:#ff8f00;color:#fff;}
-.status-tag.yc{background:#00838f;color:#fff;}
+.status-tag.yc{
+  background:#00695c;color:#fff;
+  display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 3px;
+}
 .status-tag.val{background:#00695c;color:#fff;}
+.yc-coin-icon{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:radial-gradient(circle at 32% 28%, #fff59d 0%, #ffd54f 28%, #ffb300 70%, #e65100 100%);
+  color:#4a2100;
+  font-size:8.5px;
+  font-weight:900;
+  letter-spacing:-0.3px;
+  border:1.5px solid #fff8e1;
+  box-shadow:0 1px 4px rgba(0,0,0,0.35), inset 0 0 0 1.5px rgba(180,95,0,0.35);
+  vertical-align:middle;
+  line-height:1;
+  flex-shrink:0;
+  text-shadow:0 1px 0 rgba(255,255,255,0.55);
+}
+.yc-coin-icon.lg{
+  width:34px;
+  height:34px;
+  font-size:13px;
+  border-width:2.5px;
+  box-shadow:0 3px 8px rgba(0,0,0,0.32), inset 0 0 0 2px rgba(180,95,0,0.4);
+}
 .network-dot{ width:10px;height:10px;border-radius:50%; background:#4caf50;display:inline-block;flex-shrink:0;}
 .network-dot.offline{background:#f44336}
 .notice-ticker{
@@ -401,7 +431,10 @@ window._unreadState = {
   groups: {},
   coChat: false,
   vipChat: false,
+  vipPanelChat: false,
   hasReq: false,
+  latestContactActivityAt: 0,
+  latestVipMsgAt: 0,
   coThreads: {},
   pendingUpReqs: 0
 };
@@ -413,6 +446,7 @@ let _rawCache = {
   co_messages_me: {},
   co_messages_all: {},
   requests: {},
+  lastReqSeenTime: 0,
   vip_messages: {},
   up_requests: {}
 };
@@ -471,7 +505,6 @@ function pushAppNotification({ icon = '🔔', title = 'Update', body = '', actio
   saveStoredNotifications();
   playCustomSound('notification');
 
-  // Show phone-style mini banner at top
   const stack = $('notifBannerStack');
   if (stack) {
     while (stack.children.length >= 3) {
@@ -597,6 +630,10 @@ function clearScreenListeners() {
 
 function $(id){return document.getElementById(id);}
 window.$ = $;
+
+function ycCoinBadge(large = false) {
+  return `<span class="yc-coin-icon${large ? ' lg' : ''}" title="YC Coin">YC</span>`;
+}
 
 function esc(str) {
   if (str === null || str === undefined) return "";
@@ -1471,6 +1508,22 @@ function markItemAsSeen(category, itemId) {
   set(ref(db, `users/${currentUser.serial}/seenItems/${category}/${itemId}`), true).catch(()=>{});
 }
 
+function markCategoryItemsSeenBatch(category, ids) {
+  if (!currentUser?.serial || !category || !ids || !ids.length) return;
+  if (!currentUser.seenItems) currentUser.seenItems = {};
+  if (!currentUser.seenItems[category]) currentUser.seenItems[category] = {};
+  const patch = {};
+  ids.forEach(id => {
+    if (id && !currentUser.seenItems[category][id]) {
+      currentUser.seenItems[category][id] = true;
+      patch[`users/${currentUser.serial}/seenItems/${category}/${id}`] = true;
+    }
+  });
+  if (Object.keys(patch).length > 0) {
+    update(ref(db), patch).catch(()=>{});
+  }
+}
+
 function getLatestMsgObj(msgMap) {
   if (!msgMap) return null;
   let latest = null;
@@ -1489,6 +1542,8 @@ function recomputeUnreadContactState() {
     coChat: false,
     vipChat: false,
     hasReq: false,
+    latestContactActivityAt: 0,
+    latestVipMsgAt: 0,
     coThreads: {},
     pendingUpReqs: 0
   };
@@ -1499,6 +1554,7 @@ function recomputeUnreadContactState() {
     const lastSeen = currentUser.seenChats?.[chatId] || 0;
     if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
       uState.friends[fid] = true;
+      if ((latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
     }
   });
 
@@ -1508,22 +1564,30 @@ function recomputeUnreadContactState() {
     const lastSeen = currentUser.seenGroupChats?.[gid] || 0;
     if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
       uState.groups[gid] = true;
+      if ((latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
     }
   });
 
   const latestCo = getLatestMsgObj(_rawCache.co_messages_me);
   if (latestCo && latestCo.sender !== me && (latestCo.time || 0) > (currentUser.seenCOChat || 0)) {
     uState.coChat = true;
+    if ((latestCo.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latestCo.time || 0;
   }
 
-  if (_rawCache.requests && Object.keys(_rawCache.requests).length > 0) {
+  const reqKeys = Object.keys(_rawCache.requests || {}).sort();
+  const seenReqStr = currentUser.seenRequestKeys || "";
+  const seenReqSet = new Set(seenReqStr ? seenReqStr.split(',') : []);
+  if (reqKeys.some(k => !seenReqSet.has(k))) {
     uState.hasReq = true;
+    const reqTs = _rawCache.lastReqSeenTime || Date.now();
+    if (reqTs > uState.latestContactActivityAt) uState.latestContactActivityAt = reqTs;
   }
 
   if (isUserVIP(currentUser)) {
     const latestVip = getLatestMsgObj(_rawCache.vip_messages);
     if (latestVip && latestVip.from !== me && (latestVip.time || 0) > (currentUser.seenVIPChat || 0)) {
       uState.vipChat = true;
+      uState.latestVipMsgAt = latestVip.time || 0;
     }
   }
 
@@ -1548,21 +1612,20 @@ function refreshIndicatorBadges() {
   recomputeUnreadContactState();
   const us = window._unreadState;
 
-  const battleNew = isIndicatorNew('mega_battle') || isIndicatorNew('tf_battle') || isIndicatorNew('paper_test') || isIndicatorNew('live_arena') || isIndicatorNew('live_battles');
+  // Notice: Quest, Notice Board and CO Panel do NOT have green lights!
+  const battleNew = isIndicatorNew('live_battles');
   const tag = getUserTag(currentUser);
   const canSpecial = tag !== "Member";
-  const specialNew = canSpecial && (isIndicatorNew('special_plus_member') || isIndicatorNew('special_elder') || isIndicatorNew('special_fight_room') || isIndicatorNew('special_zone'));
-  const vipNew = isUserVIP(currentUser) && (isIndicatorNew('vip_panel') || us.vipChat);
+  const specialNew = canSpecial && isIndicatorNew('special_zone');
+  const vipNew = isUserVIP(currentUser) && (isIndicatorNew('vip_panel') || (us.vipChat && us.latestVipMsgAt > (currentUser.seenVIPPanelAt || 0)));
 
   const simpleMap = {
-    quests: isIndicatorNew('quests'),
     live_battles: battleNew,
     literature: isIndicatorNew('literature'),
     polls: isIndicatorNew('polls'),
     special_zone: specialNew,
     practice_ground: isIndicatorNew('practice_ground'),
     choice_up: isIndicatorNew('choice_up'),
-    notice_board: isIndicatorNew('notice_board'),
     vip_panel: vipNew,
     links: isIndicatorNew('links')
   };
@@ -1572,16 +1635,10 @@ function refreshIndicatorBadges() {
     if ($(`new_${sec}`)) $(`new_${sec}`).style.display = hasNew ? 'block' : 'none';
   });
 
-  const hasContactUnread = Object.keys(us.friends).length > 0 ||
-    Object.keys(us.groups).length > 0 ||
-    us.coChat ||
-    us.hasReq ||
-    (isUserVIP(currentUser) && us.vipChat);
+  const seenContactAt = currentUser.seenContactAt || 0;
+  const hasContactUnread = us.latestContactActivityAt > seenContactAt;
   if ($('dot_contact')) $('dot_contact').style.display = hasContactUnread ? 'block' : 'none';
   if ($('new_contact')) $('new_contact').style.display = hasContactUnread ? 'block' : 'none';
-
-  const hasCOAlert = currentUser.isCO && (Object.keys(us.coThreads).length > 0 || us.pendingUpReqs > 0);
-  if ($('dot_co_panel')) $('dot_co_panel').style.display = hasCOAlert ? 'inline-block' : 'none';
 
   if (currentScreenName === 'contact') {
     if ($('dot_inner_co_chat')) $('dot_inner_co_chat').style.display = us.coChat ? 'inline-block' : 'none';
@@ -1603,11 +1660,10 @@ function refreshIndicatorBadges() {
   }
   if (currentScreenName === 'vip_panel') {
     if ($('dot_inner_vip_chat')) $('dot_inner_vip_chat').style.display = us.vipChat ? 'inline-block' : 'none';
-    if ($('dot_inner_vip_spin')) $('dot_inner_vip_spin').style.display = (currentUser.vipSpinTokens || 0) > 0 ? 'inline-block' : 'none';
-  }
-  if (currentScreenName === 'co_panel') {
-    if ($('dot_inner_co_contact')) $('dot_inner_co_contact').style.display = Object.keys(us.coThreads).length > 0 ? 'block' : 'none';
-    if ($('dot_inner_co_up')) $('dot_inner_co_up').style.display = us.pendingUpReqs > 0 ? 'block' : 'none';
+    const curSpinTokens = currentUser.vipSpinTokens || 0;
+    const seenSpinTokens = currentUser.seenLuckySpinTokens;
+    const hasNewSpinTokens = curSpinTokens > 0 && (seenSpinTokens === undefined ? true : curSpinTokens > seenSpinTokens);
+    if ($('dot_inner_vip_spin')) $('dot_inner_vip_spin').style.display = hasNewSpinTokens ? 'inline-block' : 'none';
   }
   updateNotificationBadgeUI();
 }
@@ -1740,17 +1796,18 @@ function listenForGlobalIndicators() {
     });
     onValue(ref(db, `requests/${me}`), snap => {
       const val = snap.exists() ? snap.val() : {};
-      if (notifWatcherInit.reqs) {
-        const newKeys = Object.keys(val).filter(k => !_rawCache.requests?.[k]);
-        if (newKeys.length > 0) {
-          pushAppNotification({
-            icon: '📥',
-            title: 'New Friend Request!',
-            body: `Friend request from ${newKeys[0]}`,
-            action: { go: 'contact' },
-            uniqueKey: `req_${newKeys[0]}_${Date.now()}`
-          });
-        }
+      const newKeys = Object.keys(val).filter(k => !_rawCache.requests?.[k]);
+      if (newKeys.length > 0) {
+        _rawCache.lastReqSeenTime = Date.now();
+      }
+      if (notifWatcherInit.reqs && newKeys.length > 0) {
+        pushAppNotification({
+          icon: '📥',
+          title: 'New Friend Request!',
+          body: `Friend request from ${newKeys[0]}`,
+          action: { go: 'contact' },
+          uniqueKey: `req_${newKeys[0]}_${Date.now()}`
+        });
       }
       _rawCache.requests = val;
       notifWatcherInit.reqs = true;
@@ -1993,8 +2050,8 @@ function updateLiveHeaderUI() {
     $('hdrValue').style.display = valText ? 'inline-block' : 'none';
   }
   if ($('hdrCoin')) $('hdrCoin').textContent = `🪙 ${currentUser.magicCoins || 0}`;
-  if ($('hdrYC')) $('hdrYC').textContent = `💠 YC: ${currentUser.ycCurrency || 0}`;
-  if ($('hdrQuickYC')) $('hdrQuickYC').textContent = `💠 ${currentUser.ycCurrency || 0} YC ▶`;
+  if ($('hdrYC')) $('hdrYC').innerHTML = `${ycCoinBadge()} <span>${currentUser.ycCurrency || 0}</span>`;
+  if ($('hdrQuickYC')) $('hdrQuickYC').innerHTML = `${ycCoinBadge()} <span>${currentUser.ycCurrency || 0} ▶</span>`;
   if ($('hdrTag')) {
     const t = getUserTag(currentUser);
     $('hdrTag').textContent = t;
@@ -2112,7 +2169,7 @@ function renderHome(){
           <span class="score-tag" id="hdrScore">Score: ${u.score || 0}</span>
           <span class="status-tag val" id="hdrValue" style="display:${valText?'inline-block':'none'};">${valText ? '✨ ' + linkifyEsc(valText) : ''}</span>
           <span class="status-tag coin" id="hdrCoin">🪙 ${u.magicCoins || 0}</span>
-          <span class="status-tag yc" id="hdrYC">💠 YC: ${u.ycCurrency || 0}</span>
+          <span class="status-tag yc" id="hdrYC">${ycCoinBadge()} <span>${u.ycCurrency || 0}</span></span>
           <span class="status-tag ${getTagClass(tag)}" id="hdrTag">${esc(tag)}</span>
           <span class="status-tag vip" id="hdrVip" style="display:${vipActive?'inline-block':'none'}">VIP</span>
         </div>
@@ -2155,21 +2212,17 @@ function renderHome(){
       </div>
 
       <div class="quick-exchange-slim" onclick="openQuickExchange()">
-        <span>⚡ Quick Exchange (Sell & Buy with YC)</span>
-        <span class="vip-pill-toggle" id="hdrQuickYC" style="padding:3px 10px;">💠 ${u.ycCurrency || 0} YC ▶</span>
+        <span style="display:inline-flex;align-items:center;gap:6px;">⚡ Quick Exchange (Sell & Buy with ${ycCoinBadge()})</span>
+        <span class="vip-pill-toggle" id="hdrQuickYC" style="padding:3px 10px;display:inline-flex;align-items:center;gap:5px;">${ycCoinBadge()} <span>${u.ycCurrency || 0} ▶</span></span>
       </div>
 
-      <div class="card" style="background:#fffde7; border-left:5px solid var(--warning); position: relative;" onclick="markSectionAsSeen('notice_board')">
-        <span class="new-label-tag" id="new_notice_board">New</span>
-        <div class="indicator-dot green" id="dot_notice_board"></div>
+      <div class="card" style="background:#fffde7; border-left:5px solid var(--warning); position: relative;">
         <h3 style="color:var(--warning)">📌 Notice Board</h3>
         <div id="boardNoticeList" style="margin-top:8px; font-size:14px; color:#1a1a1a;">No notices yet.</div>
       </div>
 
       <div class="nav-grid">
         <div class="nav-btn" onclick="showQuest()">
-          <span class="new-label-tag" id="new_quests">New</span>
-          <div class="indicator-dot green" id="dot_quests"></div>
           <div class="icon">📚</div><div class="label">Quest</div>
         </div>
         <div class="nav-btn" onclick="showYourChoiceUp()">
@@ -2223,9 +2276,7 @@ function renderHome(){
     
     <div class="bottom-nav">
       <button class="bottom-nav-btn active" onclick="renderHome()">Home</button>
-      <button class="bottom-nav-btn" onclick="showCOPanel()">
-        CO Panel <span class="green-dot-inline" id="dot_co_panel" style="display:none;margin-left:3px;"></span>
-      </button>
+      <button class="bottom-nav-btn" onclick="showCOPanel()">CO Panel</button>
     </div>
   `;
   updateNetworkStatus();
@@ -2252,7 +2303,7 @@ window.openQuickExchange = function() {
       <header>
         <div class="header-top">
           <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
-          <span style="font-weight:bold;">⚡ Quick Exchange (YC)</span>
+          <span style="font-weight:bold;display:inline-flex;align-items:center;gap:6px;">⚡ Quick Exchange (${ycCoinBadge()})</span>
           <button class="link-inline-btn" onclick="shareDeepLink({go:'quick_exchange'},'Quick Exchange Link')">🔗 Share</button>
         </div>
       </header>
@@ -2273,8 +2324,8 @@ function renderQuickExchangeBody() {
     <div class="card" style="background:linear-gradient(135deg,#00695c,#00897b);color:#fff;border:none;">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <div style="font-size:12px;opacity:0.9;">Your Exchange Currency</div>
-          <div style="font-size:26px;font-weight:bold;">💠 ${u.ycCurrency || 0} YC</div>
+          <div style="font-size:12px;opacity:0.9;">Your Exchange Coin Balance</div>
+          <div style="font-size:26px;font-weight:bold;display:flex;align-items:center;gap:8px;margin-top:4px;">${ycCoinBadge(true)} <span>${u.ycCurrency || 0} YC</span></div>
         </div>
         ${u.isCO ? `<button class="btn btn-sm" style="background:#fff;color:#00695c;font-weight:bold;" onclick="coManageQuickExchange()">⚙️ Edit Rates</button>` : ''}
       </div>
@@ -2309,10 +2360,10 @@ function renderQuickExchangeBody() {
         <div class="card" style="border-left:4px solid var(--yc);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <b>${esc(rule.label)}</b>
-            <span class="status-tag yc">Owned: ${curOwned}</span>
+            <span class="status-tag yc">${ycCoinBadge()} Owned: ${curOwned}</span>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin:6px 0;">
-            Rate: <b>${giveAmt} ${esc(rule.label)}</b> ➔ <b style="color:var(--yc);">+${getYC} YC</b>
+          <div style="font-size:12px;color:var(--muted);margin:6px 0;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            Rate: <b>${giveAmt} ${esc(rule.label)}</b> ➔ <b style="color:var(--yc);display:inline-flex;align-items:center;gap:4px;">+${getYC} ${ycCoinBadge()}</b>
           </div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
             <input class="input" id="qeQty_sell_${k}" type="number" min="1" value="1" style="margin:0;width:80px;padding:7px;" placeholder="Qty">
@@ -2334,8 +2385,8 @@ function renderQuickExchangeBody() {
             <b>${esc(rule.label)}</b>
             <span class="status-tag">Owned: ${curOwned}</span>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin:6px 0;">
-            Price: <b style="color:var(--accent2);">${costYC} YC</b> ➔ <b style="color:var(--success);">+${getAmt} ${esc(rule.label)}</b>
+          <div style="font-size:12px;color:var(--muted);margin:6px 0;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            Price: <b style="color:var(--accent2);display:inline-flex;align-items:center;gap:4px;">${costYC} ${ycCoinBadge()}</b> ➔ <b style="color:var(--success);">+${getAmt} ${esc(rule.label)}</b>
           </div>
           <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
             <input class="input" id="qeQty_buy_${k}" type="number" min="1" value="1" style="margin:0;width:80px;padding:7px;" placeholder="Qty">
@@ -2451,8 +2502,8 @@ window.showAppGuideline = function() {
 
         <div class="card guide-section" id="gSec_2">
           <div style="display:flex;justify-content:space-between;align-items:center;"><h4>২. ডিসপ্লে, সাউন্ড ও গ্রিন ডট (Green Dot) নোটিফিকেশন</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_2','Section 2')">📋</button></div>
-          <p>• অ্যাপের প্রতিটি সেকশন (Quest, Battle Arena, Contact, Poll, Special Zone, Practice Ground, Literature, Your Choice Up, Links Portal, VIP Panel) এবং তাদের ভেতরের প্রতিটি চ্যাট, গ্রুপ বা নতুন প্রশ্নে <b>গ্লোয়িং গ্রিন ডট (🟢)</b> দেখাবে যদি সেখানে নতুন কোনো মেসেজ বা নতুন কনটেন্ট আসে।<br>
-          • প্লেয়ার যতক্ষণ না সেই নির্দিষ্ট চ্যাট বা সেকশনে প্রবেশ করছেন, ততক্ষণ গ্রিন ডট নিভবে না। প্রবেশ করলেই সেটি অটোমেটিক বন্ধ হয়ে যাবে!</p>
+          <p>• Battle Arena, Contact, Poll, Special Zone, Practice Ground, Literature, Your Choice Up, Links Portal ও VIP Panel-এ নতুন কনটেন্ট বা মেসেজ এলে <b>গ্লোয়িং গ্রিন ডট (🟢)</b> দেখাবে।<br>
+          • প্লেয়ার একবার সেই সেকশন বা চ্যাটটি দেখে নিলেই সেখানকার গ্রিন ডট অটোমেটিক বন্ধ হয়ে যাবে!</p>
         </div>
 
         <div class="card guide-section" id="gSec_3" style="border-left-color:#00897b;">
@@ -2559,10 +2610,10 @@ window.showAppGuideline = function() {
         </div>
 
         <div class="card guide-section" id="gSec_18" style="border-left-color:var(--yc);">
-          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--yc);">১৮. ⚡ Quick Exchange ও 💠 YC কারেন্সি (নতুন)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_18','Section 18')">📋</button></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--yc);">১৮. ⚡ Quick Exchange ও ${ycCoinBadge()} YC কয়েন (নতুন)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_18','Section 18')">📋</button></div>
           <p>• হোম স্ক্রিনের সরু <b>⚡ Quick Exchange</b> বাটন থেকে নতুন এক্সচেঞ্জ উইন্ডোতে প্রবেশ করা যায়।<br>
-          • <b>💱 Sell to YC:</b> আপনার কাছে থাকা <b>Score, Magic Coins, VIP Tickets, Spin Tokens এবং Practice Ground Pass</b> বিক্রি করে <b>💠 YC কারেন্সি</b> অর্জন করতে পারবেন।<br>
-          • <b>🛍️ Buy with YC:</b> অর্জিত <b>YC কারেন্সি</b> ব্যবহার করে প্রয়োজন অনুযায়ী Score, Magic Coins, VIP Tickets, Spin Tokens বা Practice Ground Pass কিনে নিতে পারবেন।<br>
+          • <b>💱 Sell to YC:</b> আপনার কাছে থাকা <b>Score, Magic Coins, VIP Tickets, Spin Tokens এবং Practice Ground Pass</b> বিক্রি করে ${ycCoinBadge()} <b>YC কয়েন</b> অর্জন করতে পারবেন।<br>
+          • <b>🛍️ Buy with YC:</b> অর্জিত ${ycCoinBadge()} <b>YC কয়েন</b> ব্যবহার করে প্রয়োজন অনুযায়ী Score, Magic Coins, VIP Tickets, Spin Tokens বা Practice Ground Pass কিনে নিতে পারবেন।<br>
           • প্রতিটি আইটেমের বিনিময় হার (Rate) CO প্যানেল থেকে নির্ধারণ ও পরিবর্তন করা হয়।</p>
         </div>
 
@@ -2660,6 +2711,7 @@ window.openVIPPanel = async function() {
   clearScreenListeners();
   currentScreenName = "vip_panel";
   markSectionAsSeen('vip_panel');
+  markChatSeen('seenVIPPanelAt');
   await reconcileUserVIPTasks(currentUser);
 
   $('app').innerHTML = `
@@ -2935,6 +2987,10 @@ window.openVIPLuckySpin = async function() {
   currentScreenName = "lucky_spin";
   window._spinWheelRotation = 0;
   window._isWheelSpinning = false;
+  const curSpinTk = currentUser.vipSpinTokens || 0;
+  currentUser.seenLuckySpinTokens = curSpinTk;
+  set(ref(db, `users/${currentUser.serial}/seenLuckySpinTokens`), curSpinTk).catch(()=>{});
+  refreshIndicatorBadges();
 
   $('app').innerHTML = `
     <div class="screen active">
@@ -3081,7 +3137,7 @@ window.spinVIPWheel = async function() {
   window._isWheelSpinning = true;
   if ($('spinNowBtn')) $('spinNowBtn').disabled = true;
 
-  await update(uRef, { vipSpinTokens: tokens - 1 });
+  await update(uRef, { vipSpinTokens: tokens - 1, seenLuckySpinTokens: tokens - 1 });
   if ($('spinTokenCount')) $('spinTokenCount').textContent = tokens - 1;
   await recordVIPTaskEvents(currentUser.serial, { vip_spin: 1 });
 
@@ -3135,7 +3191,10 @@ window.spinVIPWheel = async function() {
         patch.magicCoinsUpdatedAt = Date.now();
       }
       if (addTickets) patch.vipTickets = (freshU.vipTickets || 0) + addTickets;
-      if (addSpinTokens) patch.vipSpinTokens = (freshU.vipSpinTokens || 0) + addSpinTokens;
+      if (addSpinTokens) {
+        patch.vipSpinTokens = (freshU.vipSpinTokens || 0) + addSpinTokens;
+        patch.seenLuckySpinTokens = patch.vipSpinTokens;
+      }
       if (addPracticeTickets) patch.practiceTickets = (freshU.practiceTickets || 0) + addPracticeTickets;
       if (Object.keys(patch).length) await update(uRef, patch);
 
@@ -3271,16 +3330,14 @@ function loadScrollTagAndNotice(){
       el.innerHTML = 'No notices yet.';
       return;
     }
-    el.innerHTML = items.map((n, i) => {
-      const unseen = isItemUnseen('notices', n.id, n.createdAt);
-      return `
-      <div class="notice-item-box" onclick="event.stopPropagation(); markItemAsSeen('notices', ${jsArg(n.id)}); markSectionAsSeen('notice_board'); this.querySelector('.green-dot-inline')?.remove();">
+    el.innerHTML = items.map((n, i) => `
+      <div class="notice-item-box">
         <div style="font-size:11px;color:#e65100;font-weight:bold;margin-bottom:3px;">
-          ${unseen ? '<span class="green-dot-inline"></span>' : ''}📌 Notice ${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• Exp: ${esc(n.lastDate)}` : ''}
+          📌 Notice ${i + 1} ${n.createdAt ? `• ${fmtDate(n.createdAt)}` : ''} ${n.lastDate ? `• Exp: ${esc(n.lastDate)}` : ''}
         </div>
         <div class="preline" style="line-height:1.5;">${linkifyEsc(n.text)}</div>
       </div>
-    `;}).join('');
+    `).join('');
   };
 
   trackUnsub(onValue(ref(db, 'notice_board'), snap => {
@@ -3345,11 +3402,13 @@ window.showYourChoiceUp = async function() {
     if (!area) return;
     if (!snap.exists()) { area.innerHTML = '<div class="card">No premium packs added yet.</div>'; return; }
     let html = '';
+    const displayedIds = [];
     Object.entries(snap.val()).reverse().forEach(([pid, p]) => {
+      displayedIds.push(pid);
       const isMrp = p.packType === 'mrp';
       const unseen = isItemUnseen('choice_up', pid, p.createdAt);
       html += `
-        <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};" onclick="markItemAsSeen('choice_up',${jsArg(pid)}); this.querySelector('.green-dot-inline')?.remove();">
+        <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <h3>${unseen ? '<span class="green-dot-inline"></span>' : ''}${isMrp ? '💎' : '🪙'} ${linkifyEsc(p.title)}</h3>
             <span class="status-tag ${isMrp ? '' : 'coin'}">${isMrp ? 'MRP: ' + esc(p.mrp) : '🪙 ' + (p.magicCoins || 0) + ' Coins'}</span>
@@ -3365,6 +3424,7 @@ window.showYourChoiceUp = async function() {
       `;
     });
     area.innerHTML = html;
+    markCategoryItemsSeenBatch('choice_up', displayedIds);
   }));
 
   trackUnsub(onValue(ref(db, 'your_choice_up_requests'), snap => {
@@ -3525,7 +3585,14 @@ window.showUserProfileScreen = function() {
           <div style="font-size:12px; font-weight:bold; color:var(--muted)">👤 Serial ID: <span class="copyable" style="color:var(--accent); font-size:13px;">${esc(u.serial)}</span></div>
           <div style="font-size:12px; font-weight:bold; color:var(--accent2); margin-top:4px;">🔒 Password: <span class="copyable" style="font-size:13px;">${esc(u.password || 'Not Set')}</span></div>
           ${u.value ? `<div style="font-size:12px; margin-top:4px; color:#00695c; font-weight:bold;">✨ CO Value: ${linkifyEsc(u.value)}</div>` : ''}
-          <div style="font-size:12px; margin-top:4px;">🏷️ Rank: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span> | 💠 YC: <b>${u.ycCurrency || 0}</b> | 🪙 Coins: <b>${u.magicCoins || 0}</b> | 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b> | 🎡 Spin: <b>${u.vipSpinTokens || 0}</b> | 🎟️ Prac. Tickets: <b>${u.practiceTickets || 0}</b></div>
+          <div style="font-size:12px; margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span>🏷️ Rank: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span></span>
+            <span style="display:inline-flex;align-items:center;gap:3px;">${ycCoinBadge()} <b>${u.ycCurrency || 0}</b></span>
+            <span>| 🪙 Coins: <b>${u.magicCoins || 0}</b></span>
+            <span>| 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></span>
+            <span>| 🎡 Spin: <b>${u.vipSpinTokens || 0}</b></span>
+            <span>| 🎟️ Prac. Tickets: <b>${u.practiceTickets || 0}</b></span>
+          </div>
           <div style="font-size:11px; color:var(--muted); margin-top:4px;">📅 Entry Date: ${fmtDate(u.createdAt)}</div>
           
           <button class="btn btn-warning" style="margin-top:10px;" onclick="copyProfileRecoveryLink()">🔗 Copy Profile Recovery Link</button>
@@ -3811,12 +3878,11 @@ window.saveUserProfile = async function() {
   await update(ref(db, 'users/' + currentUser.serial), updates);
 };
 
-// ==================== QUEST CHAIN SYSTEM ====================
+// ==================== QUEST CHAIN SYSTEM (NO GREEN LIGHT) ====================
 window.showQuest = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "quest";
-  markSectionAsSeen('quests');
   $('app').innerHTML = `
     <div class="screen active">
       <header>
@@ -3841,7 +3907,7 @@ function loadQuests(){
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
         <div>
           <h3 style="color:var(--accent)">Available Quests</h3>
-          <small style="color:var(--muted)"><span class="blue-dot-quest"></span> Unanswered | <span class="green-dot-inline"></span> নতুন প্রশ্ন</small>
+          <small style="color:var(--muted)"><span class="blue-dot-quest"></span> Unanswered</small>
         </div>
         <button class="btn btn-sm btn-warning" onclick="openNextRemainingQuest()">▶ Go to Remaining Quest</button>
       </div>
@@ -3851,14 +3917,12 @@ function loadQuests(){
       items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       items.forEach(q => {
         const isAnswered = Boolean(userAnswers[q.id]);
-        const isNewUnopened = !isAnswered && isItemUnseen('quests', q.id, q.createdAt);
         const typeLabel = getQuestTypeLabel(q.type);
         const effNeg = calcEffectiveNegative(q.negative || 0);
         html += `
           <div class="card">
             <div onclick="startQuest(${jsArg(q.id)})" style="cursor:pointer;">
               <div style="font-size:12px;color:var(--muted)">
-                ${isNewUnopened ? `<span class="green-dot-inline"></span>` : ''}
                 ${!isAnswered ? `<span class="blue-dot-quest"></span> Unanswered` : '✅ Answered'}
               </div>
               <div style="margin:8px 0;font-weight:700;font-size:16px;color:var(--accent);">Type: ${esc(typeLabel)}</div>
@@ -3910,7 +3974,6 @@ window.startQuest = async function(id){
     const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
     if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
     clearScreenListeners();
-    markItemAsSeen('quests', id);
     const snap = await get(ref(db, 'quests/' + id)); if(!snap.exists()) return toast('Quest not found!');
     const q = snap.val();
     const ansSnap = await get(ref(db, 'quest_answers/' + currentUser.serial + '/' + id));
@@ -3962,8 +4025,7 @@ window.startQuest = async function(id){
 
     $('app').innerHTML = `
       <div class="screen active">
-        <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(getQuestTypeLabel(q.type))}</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}
-},'Quest Link')">🔗 Link</button></div></header>
+        <header><div class="header-top"><button onclick="handleQuestExit()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>${esc(getQuestTypeLabel(q.type))}</span><button class="link-inline-btn" onclick="shareDeepLink({go:'quest',id:${jsArg(id)}},'Quest Link')">🔗 Link</button></div></header>
         <div class="main-content">
           <div class="card">
             <div style="font-size:12px;color:var(--muted);"><span class="blue-dot-quest"></span> Type: <b>${esc(getQuestTypeLabel(q.type))}</b> | +${q.points ?? 0} pts | Wrong: -${effNeg} pts</div>
@@ -4230,10 +4292,12 @@ window.loadSpecialCategory = function(cat) {
 
   trackUnsub(onValue(ref(db, `special_questions/${cat}`), async snap => {
     let html = `<div class="card"><h4>${cat === 'plus_member' ? 'Plus-Member Questions' : 'Elder Questions'}</h4></div>`;
+    const displayedIds = [];
     if (snap.exists()) {
       const ansSnap = await get(ref(db, `special_answers/${currentUser.serial}`));
       const userAnswers = ansSnap.exists() ? ansSnap.val() : {};
       Object.entries(snap.val()).reverse().forEach(([id, q]) => {
+        displayedIds.push(id);
         const answered = userAnswers[id];
         const unseen = !answered && isItemUnseen(`special_${cat}`, id, q.createdAt);
         const effNeg = calcEffectiveNegative(q.negative || 0);
@@ -4255,6 +4319,7 @@ window.loadSpecialCategory = function(cat) {
       html += `<div class="card">No questions in this category yet.</div>`;
     }
     if ($('specialContentArea')) $('specialContentArea').innerHTML = html;
+    markCategoryItemsSeenBatch(`special_${cat}`, displayedIds);
   }));
 };
 
@@ -4402,11 +4467,13 @@ window.showPollScreen = function(focusPollId = null) {
     if (!area) return;
     if (!snap.exists()) { area.innerHTML = '<div class="card">No polls available.</div>'; return; }
     let html = '';
+    const displayedIds = [];
     let entries = Object.entries(snap.val()).reverse();
     if (focusPollId) {
       entries.sort((a, b) => (a[0] === focusPollId ? -1 : b[0] === focusPollId ? 1 : 0));
     }
     entries.forEach(([pid, p]) => {
+      displayedIds.push(pid);
       const votes = p.votes || {};
       const myVote = votes[currentUser.serial];
       const unseen = !myVote && isItemUnseen('polls', pid, p.createdAt);
@@ -4432,7 +4499,7 @@ window.showPollScreen = function(focusPollId = null) {
       let commentsHtml = comments.map(cm => `<div class="preline" style="font-size:12px;padding:4px 0;border-bottom:1px solid var(--border);"><b>${esc(cm.name)}:</b> ${linkifyEsc(cm.text)}</div>`).join('');
 
       html += `
-        <div class="card" style="border-left:4px solid var(--accent);" onclick="markItemAsSeen('polls', ${jsArg(pid)}); this.querySelector('.green-dot-inline')?.remove();">
+        <div class="card" style="border-left:4px solid var(--accent);">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
             <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(p.question)}</h3>
             <button class="link-inline-btn" onclick="event.stopPropagation(); shareDeepLink({go:'poll',id:${jsArg(pid)}},'Poll Link')">🔗</button>
@@ -4454,6 +4521,7 @@ window.showPollScreen = function(focusPollId = null) {
       `;
     });
     area.innerHTML = html;
+    markCategoryItemsSeenBatch('polls', displayedIds);
   }));
 };
 
@@ -4643,7 +4711,9 @@ window.showPracticeGround = async function() {
     if (!area) return;
     if (!snap.exists()) { area.innerHTML = '<div class="card">No practice sets available.</div>'; return; }
     let html = '';
+    const displayedIds = [];
     Object.entries(snap.val()).reverse().forEach(([sid, s]) => {
+      displayedIds.push(sid);
       const unseen = isItemUnseen('practice_sets', sid, s.createdAt);
       html += `
         <div class="card">
@@ -4655,6 +4725,7 @@ window.showPracticeGround = async function() {
       `;
     });
     area.innerHTML = html;
+    markCategoryItemsSeenBatch('practice_sets', displayedIds);
   }));
 };
 
@@ -5519,10 +5590,12 @@ window.launchMCQFightStreamWindow = function() {
   trackUnsub(onValue(ref(db, 'battles'), snap => {
     let html = '';
     const activeBattles = [];
+    const displayedIds = [];
     if(snap.exists()){
       Object.entries(snap.val()).reverse().forEach(([battleId, b]) => {
         const remainingMs = (b.endTimestamp || 0) - Date.now();
         if(remainingMs <= 0) return;
+        displayedIds.push(battleId);
         activeBattles.push({ battleId, endTimestamp: b.endTimestamp });
         const unseen = isItemUnseen('mega_battle', battleId, b.createdAt);
         const q0 = (b.questions && b.questions[0]) || { points: 10, negative: 0 };
@@ -5549,6 +5622,7 @@ window.launchMCQFightStreamWindow = function() {
     }
     if(!html) html = '<div class="card">No active Mega Battles right now.</div>';
     if($('battleList')) $('battleList').innerHTML = html;
+    markCategoryItemsSeenBatch('mega_battle', displayedIds);
 
     window._mbActiveList = activeBattles;
   }));
@@ -5772,10 +5846,12 @@ window.showTFBattleList = function(focusId = null) {
     if (!area) return;
     let html = '';
     const activeTF = [];
+    const displayedIds = [];
     if (snap.exists()) {
       Object.entries(snap.val()).reverse().forEach(([id, b]) => {
         const rem = (b.endTimestamp || 0) - Date.now();
         if (b.endTimestamp && rem <= 0) return;
+        displayedIds.push(id);
         activeTF.push({ id, endTimestamp: b.endTimestamp });
         const unseen = isItemUnseen('tf_battle', id, b.createdAt);
         html += `
@@ -5793,6 +5869,7 @@ window.showTFBattleList = function(focusId = null) {
       });
     }
     area.innerHTML = html || '<div class="card">No active T/F Battles.</div>';
+    markCategoryItemsSeenBatch('tf_battle', displayedIds);
     window._tfActiveList = activeTF;
     if (focusId && !handledFocus) {
       handledFocus = true;
@@ -5927,10 +6004,12 @@ window.showPaperTestList = function(focusId = null) {
     if (!area) return;
     let html = '';
     const activePT = [];
+    const displayedIds = [];
     if (snap.exists()) {
       Object.entries(snap.val()).reverse().forEach(([id, p]) => {
         const rem = (p.endTimestamp || 0) - Date.now();
         if (p.endTimestamp && rem <= 0) return;
+        displayedIds.push(id);
         activePT.push({ id, endTimestamp: p.endTimestamp });
         const unseen = isItemUnseen('paper_test', id, p.createdAt);
         html += `
@@ -5948,6 +6027,7 @@ window.showPaperTestList = function(focusId = null) {
       });
     }
     area.innerHTML = html || '<div class="card">No active Paper Tests.</div>';
+    markCategoryItemsSeenBatch('paper_test', displayedIds);
     window._ptActiveList = activePT;
     if (focusId && !handledFocus) {
       handledFocus = true;
@@ -6116,12 +6196,14 @@ window.showLiterature = function(){
   `;
   trackUnsub(onValue(ref(db, 'literature'), snap=>{
     let html = '';
+    const displayedIds = [];
     if(snap.exists()){
       let items = Object.entries(snap.val()).reverse();
       items.forEach(([id, l])=>{
+        displayedIds.push(id);
         const canDelete = currentUser?.isCO || (l.authorSerial && l.authorSerial === currentUser?.serial);
         const unseen = isItemUnseen('literature', id, l.createdAt);
-        html += `<div class="card" onclick="markItemAsSeen('literature',${jsArg(id)}); this.querySelector('.green-dot-inline')?.remove();">
+        html += `<div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(l.title)}</h3>
             <div style="display:flex;gap:4px;">
@@ -6137,6 +6219,7 @@ window.showLiterature = function(){
       });
     } else { html = '<div class="card">No literature published yet.</div>'; }
     if($('litList')) $('litList').innerHTML = html;
+    markCategoryItemsSeenBatch('literature', displayedIds);
   }));
 };
 
@@ -6192,20 +6275,23 @@ window.showLinksScreen = function() {
   `;
   trackUnsub(onValue(ref(db, 'shared_links'), snap => {
     let html = '';
+    const displayedIds = [];
     if(snap.exists()){
       Object.entries(snap.val()).reverse().forEach(([id, l]) => {
+        displayedIds.push(id);
         const unseen = isItemUnseen('links', id, l.createdAt);
         html += `
-          <div class="card" style="border-left:4px solid var(--accent)" onclick="markItemAsSeen('links',${jsArg(id)}); this.querySelector('.green-dot-inline')?.remove();">
+          <div class="card" style="border-left:4px solid var(--accent)">
             <strong>${unseen ? '<span class="green-dot-inline"></span>' : ''}🔗 ${linkifyEsc(l.title)}</strong>
             <p class="preline" style="font-size:12px; color:var(--muted); margin:4px 0;">${linkifyEsc(l.description || '')}</p>
-            <a href="${esc(l.url)}" target="_blank" onclick="markItemAsSeen('links',${jsArg(id)})" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">Open Link →</a>
+            <a href="${esc(l.url)}" target="_blank" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">Open Link →</a>
             ${currentUser?.isCO ? `<button class="delete-inline-btn" onclick="event.stopPropagation(); deleteItemLive(${jsArg('shared_links/' + id)}, 'Link')">Delete</button>` : ''}
           </div>
         `;
       });
     } else { html = '<div class="card">No links shared yet.</div>'; }
     if($('linksContainer')) $('linksContainer').innerHTML = html;
+    markCategoryItemsSeenBatch('links', displayedIds);
   }));
 };
 
@@ -6220,6 +6306,17 @@ window.showContact = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
   currentScreenName = "contact";
+
+  // Viewing Contact turns off Contact green dot & incoming request green dot once seen
+  const reqKeysStr = Object.keys(_rawCache.requests || {}).sort().join(',');
+  const nowTs = Date.now();
+  currentUser.seenContactAt = nowTs;
+  currentUser.seenRequestKeys = reqKeysStr;
+  update(ref(db, `users/${currentUser.serial}`), {
+    seenContactAt: nowTs,
+    seenRequestKeys: reqKeysStr
+  }).catch(()=>{});
+
   const showVipBtn = isUserVIP(currentUser);
 
   $('app').innerHTML = `
@@ -6342,8 +6439,8 @@ function loadRequests(){
       for(let from of Object.keys(snap.val())) {
         const uSnap = await get(ref(db, 'users/' + from));
         if(!uSnap.exists()) continue;
-        html += `<div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-left:4px solid #4caf50;">
-          <div><span class="green-dot-inline"></span><b>${esc(uSnap.val().name)}</b> <small>(${esc(from)})</small></div>
+        html += `<div class="card" style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <div><b>${esc(uSnap.val().name)}</b> <small>(${esc(from)})</small></div>
           <div style="display:flex;gap:4px;">
             <button class="btn btn-success btn-sm" onclick="acceptReq(${jsArg(from)})">Approve</button>
             <button class="btn btn-danger btn-sm" onclick="declineReq(${jsArg(from)})">✕</button>
@@ -6779,6 +6876,7 @@ window.openVIPChat = function() {
   clearScreenListeners();
   currentScreenName = "vip_chat";
   markChatSeen('seenVIPChat');
+  markChatSeen('seenVIPPanelAt');
   $('app').innerHTML = `
     <div class="screen active">
       <header>
@@ -6915,7 +7013,7 @@ window.transferVIPTicket = async function() {
   toast(`1 VIP Ticket transferred to ${tgt.name}!`);
 };
 
-// ==================== CO PANEL ====================
+// ==================== CO PANEL (NO GREEN LIGHT) ====================
 window.showCOPanel = function(){
   if(!currentUser?.isCO) return toast('Only COs can access this panel!');
   clearScreenListeners();
@@ -6947,11 +7045,11 @@ window.showCOPanel = function(){
 
         <div class="nav-grid">
           <div class="nav-btn" onclick="coConfigControl()"><div class="icon">⚙️</div><div class="label">Cost & 48h Pass</div></div>
-          <div class="nav-btn" onclick="coManageQuickExchange()"><div class="icon">💠</div><div class="label">Quick Exchange</div></div>
+          <div class="nav-btn" onclick="coManageQuickExchange()"><div class="icon">${ycCoinBadge(true)}</div><div class="label">Quick Exchange</div></div>
           <div class="nav-btn" onclick="coManageLuckySpin()"><div class="icon">🎡</div><div class="label">Lucky Spin Setup</div></div>
           <div class="nav-btn" onclick="openLiveArena()"><div class="icon">🏟️</div><div class="label">Live Arena</div></div>
           <div class="nav-btn" onclick="coManageVIP()"><div class="icon">👑</div><div class="label">VIP Control & Tasks</div></div>
-          <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="indicator-dot green" id="dot_inner_co_up"></div><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
+          <div class="nav-btn" onclick="coAddYourChoiceUp()"><div class="icon">🛒</div><div class="label">Add Your Choice Up</div></div>
           <div class="nav-btn" onclick="coAddQuest()"><div class="icon">📚</div><div class="label">Add Quest</div></div>
           <div class="nav-btn" onclick="coAddLiveBattle()"><div class="icon">⚔️</div><div class="label">Mega Battle</div></div>
           <div class="nav-btn" onclick="coAddTFBattle()"><div class="icon">⚖️</div><div class="label">T/F Battle</div></div>
@@ -6959,7 +7057,7 @@ window.showCOPanel = function(){
           <div class="nav-btn" onclick="coAddSpecialZone()"><div class="icon">✒️</div><div class="label">Special Zone</div></div>
           <div class="nav-btn" onclick="coAddPoll()"><div class="icon">📊</div><div class="label">Add Poll</div></div>
           <div class="nav-btn" onclick="coManagePractice()"><div class="icon">🏋️</div><div class="label">Practice Ground</div></div>
-          <div class="nav-btn" onclick="coContactMembers()"><div class="indicator-dot green" id="dot_inner_co_contact"></div><div class="icon">💬</div><div class="label">Contact Member</div></div>
+          <div class="nav-btn" onclick="coContactMembers()"><div class="icon">💬</div><div class="label">Contact Member</div></div>
           <div class="nav-btn" onclick="coAddContent()"><div class="icon">✍️</div><div class="label">Notice & Lit</div></div>
           <div class="nav-btn" onclick="coShareLinkScreen()"><div class="icon">🔗</div><div class="label">Share URL Link</div></div>
           <div class="nav-btn" onclick="coManageUsers()"><div class="icon">👥</div><div class="label">All Members (7 Sort)</div></div>
@@ -6999,7 +7097,6 @@ window.showCOPanel = function(){
     </div>
   `;
   loadCOSearchCache();
-  refreshIndicatorBadges();
 };
 
 // ==================== DANGER ZONE 3 NEW BUTTONS ====================
@@ -7076,12 +7173,12 @@ window.coManageQuickExchange = async function() {
     return `
       <div class="card" style="background:var(--bg);margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <b>${esc(r.label)} ➔ 💠 YC</b>
+          <b style="display:inline-flex;align-items:center;gap:4px;">${esc(r.label)} ➔ ${ycCoinBadge()} YC</b>
           <label style="font-size:12px;"><input type="checkbox" id="qeSellEn_${k}" ${r.enabled!==false?'checked':''}> Enabled</label>
         </div>
         <div style="display:flex;gap:8px;margin-top:6px;">
           <div style="flex:1;"><label style="font-size:11px;">Player Gives (${esc(r.label)}):</label><input class="input" id="qeSellGive_${k}" type="number" min="1" value="${r.give || 1}" style="margin-top:2px;"></div>
-          <div style="flex:1;"><label style="font-size:11px;">Gets YC (💠):</label><input class="input" id="qeSellGetYC_${k}" type="number" min="1" value="${r.getYC || 1}" style="margin-top:2px;"></div>
+          <div style="flex:1;"><label style="font-size:11px;">Gets YC Coin:</label><input class="input" id="qeSellGetYC_${k}" type="number" min="1" value="${r.getYC || 1}" style="margin-top:2px;"></div>
         </div>
       </div>
     `;
@@ -7092,11 +7189,11 @@ window.coManageQuickExchange = async function() {
     return `
       <div class="card" style="background:var(--bg);margin-bottom:8px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <b>💠 YC ➔ ${esc(r.label)}</b>
+          <b style="display:inline-flex;align-items:center;gap:4px;">${ycCoinBadge()} YC ➔ ${esc(r.label)}</b>
           <label style="font-size:12px;"><input type="checkbox" id="qeBuyEn_${k}" ${r.enabled!==false?'checked':''}> Enabled</label>
         </div>
         <div style="display:flex;gap:8px;margin-top:6px;">
-          <div style="flex:1;"><label style="font-size:11px;">Player Pays YC (💠):</label><input class="input" id="qeBuyCostYC_${k}" type="number" min="1" value="${r.costYC || 1}" style="margin-top:2px;"></div>
+          <div style="flex:1;"><label style="font-size:11px;">Player Pays YC Coin:</label><input class="input" id="qeBuyCostYC_${k}" type="number" min="1" value="${r.costYC || 1}" style="margin-top:2px;"></div>
           <div style="flex:1;"><label style="font-size:11px;">Gets (${esc(r.label)}):</label><input class="input" id="qeBuyGetAmt_${k}" type="number" min="1" value="${r.getAmt || 1}" style="margin-top:2px;"></div>
         </div>
       </div>
@@ -7105,7 +7202,7 @@ window.coManageQuickExchange = async function() {
 
   $('app').innerHTML = `
     <div class="screen active">
-      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>💠 Quick Exchange Rates</span><span></span></div></header>
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span style="display:inline-flex;align-items:center;gap:5px;">${ycCoinBadge()} Quick Exchange Rates</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--yc);">
           <h3>💱 Section 1: Sell Rates (Item ➔ YC)</h3>
@@ -7147,7 +7244,7 @@ window.saveQuickExchangeConfig = async function() {
   await set(ref(db, 'quick_exchange_config'), next);
   exchangeConfig = next;
   playCustomSound('purchase');
-  toast('💠 Quick Exchange rates saved!');
+  toast('Quick Exchange rates saved!');
   showCOPanel();
 };
 
@@ -7538,7 +7635,7 @@ window.giveSpinTokenQuick = async function(serial) {
   toast(`+1 Spin Token given to ${u.name}!`);
 };
 
-// ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
+// ==================== CO: ADD YOUR CHOICE UP & REQUESTS (NO GREEN LIGHT) ====================
 window.coAddYourChoiceUp = function() {
   clearScreenListeners();
   currentScreenName = "co_choice_up";
@@ -7592,9 +7689,9 @@ window.coAddYourChoiceUp = function() {
     Object.entries(snap.val()).reverse().forEach(([rid, r]) => {
       let badgeColor = r.status === 'approved' ? 'var(--success)' : (r.status === 'rejected' ? 'var(--accent2)' : 'var(--warning)');
       html += `
-        <div class="card" style="background:var(--bg);margin-bottom:8px;${r.status === 'pending' ? 'border-left:4px solid #4caf50;' : ''}">
+        <div class="card" style="background:var(--bg);margin-bottom:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <b>${r.status === 'pending' ? '<span class="green-dot-inline"></span>' : ''}${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
+            <b>${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
             <span class="status-tag" style="background:${badgeColor};">${esc((r.status || 'pending').toUpperCase())}</span>
           </div>
           <div style="font-size:12px;margin:4px 0;">Pack: <b>${esc(r.packTitle)}</b> | ${r.packType === 'mrp' ? 'MRP: ' + esc(r.mrp) : '🪙 Coins: ' + r.magicCoins}</div>
@@ -7781,7 +7878,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div style="color:var(--accent2);"><b>🔒 Password:</b> <span class="copyable">${esc(u.password || '-')}</span></div>
           <div><b>Score:</b> <b id="scr_${esc(u.serial)}">${u.score || 0}</b></div>
           <div><b>Magic Coins:</b> <b id="mc_${esc(u.serial)}">🪙 ${u.magicCoins || 0}</b></div>
-          <div><b>YC Currency:</b> <b id="yc_${esc(u.serial)}">💠 ${u.ycCurrency || 0}</b></div>
+          <div style="display:flex;align-items:center;gap:5px;"><b>YC Currency:</b> <b id="yc_${esc(u.serial)}" style="display:inline-flex;align-items:center;gap:4px;">${ycCoinBadge()} ${u.ycCurrency || 0}</b></div>
           <div><b>Spin Tokens:</b> <b id="st_${esc(u.serial)}">🎡 ${u.vipSpinTokens || 0}</b></div>
           <div><b>Practice Ground Tickets:</b> <b id="ptkt_${esc(u.serial)}">🎟️ ${u.practiceTickets || 0}</b></div>
           <div><b>Entry / Creation Date:</b> ${fmtDate(u.createdAt)}</div>
@@ -7830,7 +7927,7 @@ function renderMemberActionControlsHTML(u) {
       <button class="btn btn-success" onclick="givePracticeTicketsCO(${jsArg(s)},${jsArg(u.name)})">🎟️ Practice Ticket</button>
       <button class="btn btn-vip" onclick="giveSpinTokensCO(${jsArg(s)},${jsArg(u.name)})">🎡 Spin Token</button>
       <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)},${jsArg(u.name)})">🪙 Magic Coins</button>
-      <button class="btn btn-yc" onclick="giveYCCurrencyCO(${jsArg(s)},${jsArg(u.name)})">💠 YC Currency</button>
+      <button class="btn btn-yc" onclick="giveYCCurrencyCO(${jsArg(s)},${jsArg(u.name)})" style="display:inline-flex;align-items:center;justify-content:center;gap:4px;">${ycCoinBadge()} YC Coin</button>
       <button class="btn btn-danger" onclick="executePermanentDeleteUser(${jsArg(s)},${jsArg(u.name)})">Delete Account</button>
     </div>
   `;
@@ -7841,8 +7938,8 @@ window.giveYCCurrencyCO = async function(serial, name = '') {
   if (!snap.exists()) return toast('User not found!');
   const u = snap.val();
   showModal(`
-    <h3>💠 Adjust YC Currency (${esc(name || u.name)})</h3>
-    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Current Balance: <b>💠 ${u.ycCurrency || 0} YC</b></p>
+    <h3 style="display:flex;align-items:center;gap:6px;">${ycCoinBadge()} Adjust YC Currency (${esc(name || u.name)})</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;display:flex;align-items:center;gap:4px;">Current Balance: <b style="display:inline-flex;align-items:center;gap:4px;">${ycCoinBadge()} ${u.ycCurrency || 0} YC</b></p>
     <input class="input" id="manualYCInp" type="number" placeholder="e.g., 100 or -20">
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button class="btn btn-yc" style="margin:0;" onclick="confirmGiveYCCurrencyCO(${jsArg(serial)})">Apply YC</button>
@@ -7851,14 +7948,16 @@ window.giveYCCurrencyCO = async function(serial, name = '') {
   `);
 };
 
-window.confirmGiveYCCurrencyCO = async function(serial) {
+  window.confirmGiveYCCurrencyCO = async function(serial) {
   const amt = parseInt(($('manualYCInp')?.value || '').trim(), 10);
   if (isNaN(amt) || amt === 0) return toast('Enter a valid number!');
   const snap = await get(ref(db, 'users/' + serial));
   if (!snap.exists()) return closeModal();
   const next = Math.max(0, (snap.val().ycCurrency || 0) + amt);
   await update(ref(db, 'users/' + serial), { ycCurrency: next });
-  if ($(`yc_${serial}`)) $(`yc_${serial}`).textContent = currentScreenName === 'co_member_detail' ? `💠 ${next}` : `${next}`;
+  if ($(`yc_${serial}`)) {
+    $(`yc_${serial}`).innerHTML = currentScreenName === 'co_member_detail' ? `${ycCoinBadge()} ${next}` : `${next}`;
+  }
   playCustomSound(amt > 0 ? 'purchase' : 'point_cut');
   closeModal();
   toast(`YC Currency updated: ${next}`);
@@ -7972,7 +8071,7 @@ window.confirmGiveMagicCoinsCO = async function(serial) {
   toast(`Magic Coins updated: ${next}`);
 };
 
-// ==================== CO MANAGE USERS — REALTIME VIP & 7 SORT ====================
+// ==================== CO MANAGE USERS — REALTIME VIP & 7 SORT (NO GREEN LIGHT) ====================
 window.coManageUsers = function(sortType){
   clearScreenListeners();
   currentScreenName = "co_manage_users";
@@ -7998,19 +8097,16 @@ window.coManageUsers = function(sortType){
       const userSentMsgs = msgs.filter(m => m.sender === serial);
       const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
       const hasMessagedCO = userSentMsgs.length > 0;
-      const isUnreadCO = Boolean(window._unreadState?.coThreads?.[serial]);
       users.push({
         ...u,
         coMsgCount: userSentMsgs.length,
         hasMessagedCO,
-        isUnreadCO,
         lastMsgTime: lastMsg ? (lastMsg.time || 0) : 0
       });
     });
 
     const tagWeight = { "CO": 4, "Plus-Member": 3, "Elder": 2, "Member": 1 };
     users.sort((a, b) => {
-      if (a.isUnreadCO !== b.isUnreadCO) return a.isUnreadCO ? -1 : 1;
       if (a.hasMessagedCO !== b.hasMessagedCO) return a.hasMessagedCO ? -1 : 1;
       if (a.hasMessagedCO && b.hasMessagedCO && a.lastMsgTime !== b.lastMsgTime) return b.lastMsgTime - a.lastMsgTime;
 
@@ -8043,20 +8139,25 @@ window.coManageUsers = function(sortType){
       const tag = getUserTag(u);
       const relevantDate = (coSortFormat === 'active_desc' || coSortFormat === 'active_asc') ? fmtDate(u.lastActive) : fmtDate(u.createdAt);
       html += `
-        <div class="card" style="border-left: 5px solid ${u.isUnreadCO ? '#4caf50' : (u.isBlocked ? 'var(--accent2)' : 'var(--accent)')}">
+        <div class="card" style="border-left: 5px solid ${u.isBlocked ? 'var(--accent2)' : 'var(--accent)'}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <div>
-              ${u.isUnreadCO ? `<span class="green-dot-inline"></span>` : ''}
               <strong>${esc(u.name)}</strong>
-              ${u.hasMessagedCO ? `<span class="status-tag" style="background:#4caf50;">Msg: ${u.coMsgCount}</span>` : ''}
+              ${u.hasMessagedCO ? `<span class="status-tag" style="background:var(--accent);">Msg: ${u.coMsgCount}</span>` : ''}
             </div>
             <div>
               <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
               ${u.isVIP ? '<span class="status-tag vip">VIP</span>' : ''}
             </div>
           </div>
-          <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;">
-            Serial: <span class="copyable">${esc(u.serial)}</span> | Date: ${relevantDate} | Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b> | 💠 <b id="yc_${esc(u.serial)}">${u.ycCurrency || 0}</b> | 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b> | 🎡 <b id="st_${esc(u.serial)}">${u.vipSpinTokens || 0}</b> | 🎟️ <b id="ptkt_${esc(u.serial)}">${u.practiceTickets || 0}</b>
+          <div style="font-size:11px;color:var(--muted);margin:4px 0 8px 0;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+            <span>Serial: <span class="copyable">${esc(u.serial)}</span></span>
+            <span>| Date: ${relevantDate}</span>
+            <span>| Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b></span>
+            <span style="display:inline-flex;align-items:center;gap:3px;">| ${ycCoinBadge()} <b id="yc_${esc(u.serial)}">${u.ycCurrency || 0}</b></span>
+            <span>| 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b></span>
+            <span>| 🎡 <b id="st_${esc(u.serial)}">${u.vipSpinTokens || 0}</b></span>
+            <span>| 🎟️ <b id="ptkt_${esc(u.serial)}">${u.practiceTickets || 0}</b></span>
           </div>
           ${renderMemberActionControlsHTML(u)}
         </div>
@@ -8071,8 +8172,7 @@ window.coManageUsers = function(sortType){
     renderLiveMembers();
   }));
 
-  trackUnsub(onValue(ref(db,
-                         'co_messages'), snap => {
+  trackUnsub(onValue(ref(db, 'co_messages'), snap => {
     msgMap = snap.exists() ? snap.val() : {};
     renderLiveMembers();
   }));
@@ -9127,20 +9227,20 @@ window.coContactMembers = function() {
     if(snap.exists()){
       const threads = Object.entries(snap.val());
       threads.sort((a, b) => {
-        const ua = Boolean(window._unreadState?.coThreads?.[a[0]]);
-        const ub = Boolean(window._unreadState?.coThreads?.[b[0]]);
-        if (ua !== ub) return ua ? -1 : 1;
-        return 0;
+        const arrA = Object.values(a[1] || {});
+        const arrB = Object.values(b[1] || {});
+        const tA = arrA.length ? (arrA[arrA.length - 1].time || 0) : 0;
+        const tB = arrB.length ? (arrB[arrB.length - 1].time || 0) : 0;
+        return tB - tA;
       });
       threads.forEach(([userSerial, msgs]) => {
         let msgArr = Object.values(msgs);
         let lastMsg = msgArr[msgArr.length - 1];
         let uCount = msgArr.filter(m => m.sender === userSerial).length;
-        const isUnread = Boolean(window._unreadState?.coThreads?.[userSerial]);
         html += `
-          <div class="card" onclick="openCOReplyStream(${jsArg(userSerial)}, ${jsArg(lastMsg.userName || userSerial)})" style="cursor:pointer; border-left:4px solid ${isUnread ? '#4caf50' : 'var(--border)'}">
-            ${isUnread ? '<span class="green-dot-inline"></span>' : ''}<strong>${esc(lastMsg.userName || 'Member')} (${esc(userSerial)})</strong>
-            <span class="status-tag" style="background:${isUnread ? '#4caf50' : 'var(--muted)'};">${uCount}</span>
+          <div class="card" onclick="openCOReplyStream(${jsArg(userSerial)}, ${jsArg(lastMsg.userName || userSerial)})" style="cursor:pointer; border-left:4px solid var(--border);">
+            <strong>${esc(lastMsg.userName || 'Member')} (${esc(userSerial)})</strong>
+            <span class="status-tag" style="background:var(--muted);">${uCount}</span>
             <p class="preline" style="font-size:12px; color:var(--muted); margin-top:4px;">Last: ${esc(lastMsg.text)}</p>
           </div>
         `;
