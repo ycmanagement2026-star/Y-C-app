@@ -7965,8 +7965,7 @@ window.coAllScoreRemove = async function() {
     const updates = {};
     const zeroVal = getAutoValueForScore(0);
     Object.entries(uSnap.val()).forEach(([serial, u]) => {
-
-updates [`users/${serial}/score`] = 0;
+      updates [`users/${serial}/score`] = 0;
       if (!u.value) updates[`users/${serial}/value`] = zeroVal;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedScore`] = 0;
     });
@@ -10882,38 +10881,6 @@ window.openKnowledgeDetailPage = async function(kid) {
     }, 1000));
   }
 };
-
-window.deleteKnowledgeDetailAndBack = async function(kid) {
-  if (confirm('⚠️ Are you sure you want to permanently delete this Knowledge Item?')) {
-    await remove(ref(db, `knowledge_ground/${kid}`));
-    toast('Deleted successfully!');
-    showKnowledgeGround();
-  }
-};
-
-setInterval(() => {
-  if (currentUser && !currentUser.isBlocked) {
-    checkAutoKnowledgePass(currentUser);
-  }
-}, 60000);
-
-// ==================== BOOT ====================
-(async function boot() {
-  currentUser = JSON.parse(localStorage.getItem(STORAGE_KEY));
-  syncGlobalConfigListener();
-  syncExchangeConfigListener();
-  syncVIPTasksPoolListener();
-  await handleStartupURLParams();
-  if (currentUser) {
-    syncUserAndRender();
-    checkAutoKnowledgePass(currentUser);
-  } else {
-    renderAuth();
-  }
-})();
-</script>
-</body>
-</html>
 
 window.deleteKnowledgeDetailAndBack = async function(kid) {
   if (confirm('⚠️ Are you sure you want to permanently delete this Knowledge Item?')) {
