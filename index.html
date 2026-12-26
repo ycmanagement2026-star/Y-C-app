@@ -7965,7 +7965,8 @@ window.coAllScoreRemove = async function() {
     const updates = {};
     const zeroVal = getAutoValueForScore(0);
     Object.entries(uSnap.val()).forEach(([serial, u]) => {
-      updates[`users/${serial}/score`] = 0;
+
+updates [`users/${serial}/score`] = 0;
       updates[`users/${serial}/value`] = zeroVal;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedScore`] = 0;
     });
@@ -7998,6 +7999,7 @@ window.coProductRemove = async function() {
       updates[`users/${serial}/knowledgeTicketExpiresAt`] = 0;
       updates[`users/${serial}/ycCurrency`] = 0;
       updates[`users/${serial}/lastAutoPracticePassAt`] = now;
+      updates[`users/${serial}/lastAutoKnowledgePassAt`] = now;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedCoins`] = 0;
     });
     await update(ref(db), updates);
@@ -8138,6 +8140,8 @@ window.coConfigControl = async function() {
           <input class="input" id="cfgKnowTicketMins" type="number" min="1" value="${c.knowledgeTicketMinutes ?? 60}">
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--yc);">8. 🔄 Auto Free Practice Ground Pass Interval (Hours — default 48h, 0 = Off):</label>
           <input class="input" id="cfgAutoPracHours" type="number" min="0" step="0.5" value="${c.autoPracticePassHours ?? 48}">
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:#5e35b1;">9. 🧠 Auto Free Knowledge Ground Pass Interval (Hours — default 48h, 0 = Off):</label>
+          <input class="input" id="cfgAutoKnowHours" type="number" min="0" step="0.5" value="${c.autoKnowledgePassHours ?? 48}">
         </div>
 
         <div class="card" style="border-left:5px solid var(--accent2);">
@@ -8165,6 +8169,7 @@ window.coConfigControl = async function() {
 
 window.saveCOConfigControl = async function() {
   const rawAutoHrs = parseFloat($('cfgAutoPracHours').value);
+  const rawAutoKnowHrs = parseFloat($('cfgAutoKnowHours').value);
   const newCfg = {
     serialCostCoins: Math.max(0, parseInt($('cfgSerCoins').value) || 0),
     serialCostTickets: Math.max(0, parseInt($('cfgSerTkts').value) || 0),
@@ -8174,6 +8179,7 @@ window.saveCOConfigControl = async function() {
     practiceTicketMinutes: Math.max(1, parseInt($('cfgPracTicketMins').value) || 60),
     knowledgeTicketMinutes: Math.max(1, parseInt($('cfgKnowTicketMins').value) || 60),
     autoPracticePassHours: isNaN(rawAutoHrs) ? 48 : Math.max(0, rawAutoHrs),
+    autoKnowledgePassHours: isNaN(rawAutoKnowHrs) ? 48 : Math.max(0, rawAutoKnowHrs),
     globalNegativeEnabled: Boolean($('cfgNegEnabled').checked),
     allowNegativeScore: Boolean($('cfgAllowNegScore').checked),
     negativeMultiplier: Math.max(0, parseFloat($('cfgNegMult').value) || 0),
@@ -10218,6 +10224,426 @@ window.triggerSmartQuestReset = async function() {
   }
 };
 
+// ==================== UPDATES: KNOWLEDGE GROUND FULL-PAGE + AUTO PASS & PRACTICE OPTION SHUFFLE ====================
+let autoKnowledgePassLock = false;
+DEFAULT_CONFIG.autoKnowledgePassHours = 48;
+
+function shuffleOptionsList(opts) {
+  const copy = Array.isArray(opts) ? [...opts] : [];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+window.startPracticeSession = async function(sid) {
+  const uSnap = await get(ref(db, 'users/' + currentUser.serial));
+  const u = uSnap.val();
+  const tag = getUserTag(u);
+  const isFreeRole = (tag === "Plus-Member" || tag === "Elder" || u.isCO);
+  if (!isFreeRole && !((u.practiceTicketExpiresAt || 0) > Date.now())) {
+    playCustomSound('alert');
+    toast('🎟️ Please activate a Practice Ground Ticket first!');
+    return showPracticeGround();
+  }
+
+  const sSnap = await get(ref(db, 'practice_sets/' + sid));
+  if (!sSnap.exists()) return toast('Practice set not found!');
+  const rawQuestions = (sSnap.val().questions || []).filter(q => q && q.question);
+  if (!rawQuestions.length) return toast('No questions in this set!');
+
+  markItemAsSeen('practice_sets', sid);
+
+  const cfgSnap = await get(ref(db, 'practice_config'));
+  const cfg = cfgSnap.exists() ? cfgSnap.val() : { entryFee: 0, posPoints: 2, negPoints: 0 };
+  const fee = parseInt(cfg.entryFee) || 0;
+  const hasPass = u.practicePassPaidAt && (Date.now() - u.practicePassPaidAt) < (20 * 24 * 60 * 60 * 1000);
+  if (fee > 0 && !hasPass) {
+    if (!appConfig.allowNegativeScore && (u.score || 0) < fee) return toast(`Insufficient score for entry fee (${fee})!`);
+    await updateUserScoreAndValue(u.serial, (u.score || 0) - fee, { practicePassPaidAt: Date.now() });
+    playCustomSound('purchase');
+    toast(`Entry fee ${fee} deducted (20-day pass activated).`);
+  }
+
+  await recordVIPTaskEvents(u.serial, { join_practice: 1 });
+
+  clearScreenListeners();
+  const preparedQuestions = shufflePracticeQuestions(rawQuestions, null).map(q => ({
+    ...q,
+    options: shuffleOptionsList(q.options || [])
+  }));
+  window.pracState = {
+    setTitle: sSnap.val().title || 'Practice Ground',
+    questions: preparedQuestions,
+    idx: 0,
+    loopCount: 1,
+    correct: 0,
+    wrong: 0,
+    skipped: 0,
+    roundCorrect: 0,
+    roundWrong: 0,
+    roundSkipped: 0,
+    timerDisabled: false,
+    timerInterval: null,
+    startedAt: Date.now(),
+    posPoints: parseInt(cfg.posPoints ?? 2),
+    negPoints: calcEffectiveNegative(cfg.negPoints ?? 0),
+    pendingFeedback: null
+  };
+  renderPracticeStep();
+};
+
+window.retryPracticeAnotherRound = function() {
+  const st = window.pracState;
+  if (!st) return showPracticeGround();
+  const lastQuestionText = st.questions[st.questions.length - 1]?.question || null;
+  st.questions = shufflePracticeQuestions(st.questions, lastQuestionText).map(q => ({
+    ...q,
+    options: shuffleOptionsList(q.options || [])
+  }));
+  st.idx = 0;
+  st.loopCount++;
+  st.roundCorrect = 0;
+  st.roundWrong = 0;
+  st.roundSkipped = 0;
+  st.pendingFeedback = null;
+  toast(`🔄 Round #${st.loopCount} started (Options shuffled)!`);
+  renderPracticeStep();
+};
+
+async function checkAutoKnowledgePass(userObj) {
+  if (!userObj || !userObj.serial || userObj.isBlocked || autoKnowledgePassLock) return;
+  const hours = parseFloat(appConfig.autoKnowledgePassHours ?? 48);
+  if (isNaN(hours) || hours <= 0) return;
+
+  const intervalMs = hours * 3600 * 1000;
+  const now = Date.now();
+  const last = userObj.lastAutoKnowledgePassAt || 0;
+  if (last > 0 && (now - last) < intervalMs) return;
+
+  autoKnowledgePassLock = true;
+  try {
+    const uRef = ref(db, 'users/' + userObj.serial);
+    const uSnap = await get(uRef);
+    if (!uSnap.exists()) return;
+    const fresh = uSnap.val();
+    const curLast = fresh.lastAutoKnowledgePassAt || 0;
+
+    if (!curLast) {
+      const created = fresh.createdAt || now;
+      if ((now - created) >= intervalMs) {
+        const nextPasses = (fresh.knowledgeTickets || 0) + 1;
+        await update(uRef, { knowledgeTickets: nextPasses, lastAutoKnowledgePassAt: now });
+        playCustomSound('level_up');
+        pushAppNotification({
+          icon: '🧠',
+          title: 'Free Knowledge Ground Pass!',
+          body: `You received +1 automatic Knowledge Ground Pass (${hours}h cycle).`,
+          action: { go: 'knowledge' },
+          uniqueKey: `auto_know_${Math.floor(now / 60000)}`
+        });
+      } else {
+        await update(uRef, { lastAutoKnowledgePassAt: created });
+      }
+      return;
+    }
+
+    if ((now - curLast) >= intervalMs) {
+      const nextPasses = (fresh.knowledgeTickets || 0) + 1;
+      await update(uRef, { knowledgeTickets: nextPasses, lastAutoKnowledgePassAt: now });
+      playCustomSound('level_up');
+      pushAppNotification({
+        icon: '🧠',
+        title: 'Free Knowledge Ground Pass!',
+        body: `Your ${hours}h cycle completed — +1 Knowledge Ground Pass added!`,
+        action: { go: 'knowledge' },
+        uniqueKey: `auto_know_${Math.floor(now / 60000)}`
+      });
+    }
+  } finally {
+    autoKnowledgePassLock = false;
+  }
+}
+
+function getAutoKnowledgePassStatusHTML() {
+  const hours = parseFloat(appConfig.autoKnowledgePassHours ?? 48);
+  if (isNaN(hours) || hours <= 0) return '';
+  const intervalMs = hours * 3600 * 1000;
+  const last = currentUser?.lastAutoKnowledgePassAt || currentUser?.createdAt || Date.now();
+  const rem = Math.max(0, (last + intervalMs) - Date.now());
+  return `<div style="font-size:11px;margin-top:6px;opacity:0.95;">🔄 Next Free ${hours}h Knowledge Pass in: <b id="autoKnowPassCountdown">${formatHMS(rem)}</b></div>`;
+}
+
+window.showKnowledgeGround = async function() {
+  if(currentUser?.isBlocked) return renderBlockedScreen();
+  clearScreenListeners();
+  currentScreenName = "knowledge_ground";
+  markSectionAsSeen('knowledge_ground');
+  await checkAutoKnowledgePass(currentUser);
+
+  const tag = getUserTag(currentUser);
+  const isFreeEntry = (tag === "Elder" || currentUser.isCO);
+  const canWrite = (tag === "Elder" || currentUser.isCO);
+  const ticketExpiresAt = currentUser.knowledgeTicketExpiresAt || 0;
+  const ticketActive = ticketExpiresAt > Date.now();
+  const ticketMinutes = Math.max(1, parseInt(appConfig.knowledgeTicketMinutes ?? 60, 10) || 60);
+
+  if (!isFreeEntry && !ticketActive) {
+    const tCount = currentUser.knowledgeTickets || 0;
+    $('app').innerHTML = `
+      <div class="screen active">
+        <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Knowledge Ground 🧠</span><button class="link-inline-btn" onclick="shareDeepLink({go:'knowledge'},'Knowledge Ground Link')">🔗 Link</button></div></header>
+        <div class="main-content">
+          <div class="card" style="background:linear-gradient(135deg,#4527a0,#00897b);color:#fff;text-align:center;padding:28px 18px;border:none;">
+            <div style="font-size:44px;margin-bottom:8px;">🧠</div>
+            <h2>Pass of Knowledge Ground</h2>
+            <p style="margin-top:8px;font-size:13px;opacity:0.95;line-height:1.6;">
+              নিয়ম: <b>Elder</b> ও <b>CO</b>-দের জন্য Knowledge Ground সম্পূর্ণ ফ্রি!<br>
+              Member ও Plus-Member-রা <b>🧠 Knowledge Ground Pass</b> ব্যবহার করে <b>${ticketMinutes} মিনিট</b> ফ্রিতে মডেল, HTML প্রজেক্ট ও নোট দেখতে পারবেন।
+            </p>
+            <div style="background:rgba(255,255,255,0.18);border-radius:10px;padding:12px;margin:14px 0;font-size:16px;font-weight:bold;">
+              Your Knowledge Passes: 🧠 ${tCount}
+              ${getAutoKnowledgePassStatusHTML()}
+            </div>
+            ${tCount > 0 ? `
+              <button class="btn btn-warning btn-lg" onclick="activateKnowledgeGroundTicket()">🧠 Use 1 Pass (Unlock ${ticketMinutes} Mins)</button>
+            ` : `
+              <p style="font-size:12px;background:rgba(0,0,0,0.2);padding:10px;border-radius:8px;">আপনার কাছে কোনো Knowledge Ground Pass নেই। নির্ধারিত সময় পরপর অটো ফ্রি বণ্টন ছাড়াও <b>Lucky Spin হুইল</b>, <b>Quick Exchange</b> অথবা <b>CO</b>-এর কাছ থেকে পাস পাওয়া যায়।</p>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+    trackInterval(setInterval(() => {
+      const hours = parseFloat(appConfig.autoKnowledgePassHours ?? 48);
+      if (hours > 0 && $('autoKnowPassCountdown')) {
+        const last = currentUser?.lastAutoKnowledgePassAt || currentUser?.createdAt || Date.now();
+        const rem = Math.max(0, (last + hours * 3600 * 1000) - Date.now());
+        $('autoKnowPassCountdown').textContent = formatHMS(rem);
+        if (rem <= 0) checkAutoKnowledgePass(currentUser);
+      }
+    }, 1000));
+    return;
+  }
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>Knowledge Ground 🧠</span>
+          <div style="display:flex;gap:4px;">
+            ${canWrite ? `<button class="btn btn-sm btn-success" onclick="openAddKnowledgeModal()">➕ Add Model / Write</button>` : ''}
+            <button class="link-inline-btn" onclick="shareDeepLink({go:'knowledge'},'Knowledge Ground Link')">🔗</button>
+          </div>
+        </div>
+      </header>
+      <div class="main-content">
+        ${isFreeEntry ? `
+          <div class="card" style="background:#ede7f6;color:#4527a0;border-left:5px solid #5e35b1;padding:10px 14px;font-size:12px;font-weight:bold;">
+            👑 Free Unlimited Access (${esc(tag)}) ${canWrite ? '• ✍️ You can write & upload HTML/File models here!' : ''}
+            ${getAutoKnowledgePassStatusHTML()}
+          </div>
+        ` : `
+          <div class="card" style="background:#fff3e0;color:#e65100;border-left:5px solid var(--warning);padding:10px 14px;font-size:13px;font-weight:bold;">
+            🧠 Knowledge Pass Active — Time Left: <span id="kgTicketClock">${formatHMS(ticketExpiresAt - Date.now())}</span>
+            ${getAutoKnowledgePassStatusHTML()}
+          </div>
+        `}
+        <div class="card" style="padding:10px 14px;">
+          <input class="input" id="kgSearchInp" placeholder="Search by title or author..." oninput="renderKnowledgeTitlesList()" style="margin-top:0;">
+        </div>
+        <div id="kgItemsList">Loading Titles...</div>
+      </div>
+    </div>
+  `;
+
+  trackInterval(setInterval(() => {
+    const hours = parseFloat(appConfig.autoKnowledgePassHours ?? 48);
+    if (hours > 0 && $('autoKnowPassCountdown')) {
+      const last = currentUser?.lastAutoKnowledgePassAt || currentUser?.createdAt || Date.now();
+      const rem = Math.max(0, (last + hours * 3600 * 1000) - Date.now());
+      $('autoKnowPassCountdown').textContent = formatHMS(rem);
+      if (rem <= 0) checkAutoKnowledgePass(currentUser);
+    }
+    if (!isFreeEntry && ticketActive) {
+      const remT = (currentUser?.knowledgeTicketExpiresAt || 0) - Date.now();
+      if ($('kgTicketClock')) $('kgTicketClock').textContent = formatHMS(remT);
+      if (remT <= 0) {
+        toast('⏳ Your Knowledge Ground Pass time has expired!');
+        showKnowledgeGround();
+      }
+    }
+  }, 1000));
+
+  window._kgItemsCache = {};
+  trackUnsub(onValue(ref(db, 'knowledge_ground'), snap => {
+    window._kgItemsCache = snap.exists() ? snap.val() : {};
+    renderKnowledgeTitlesList();
+  }));
+};
+
+window.renderKnowledgeTitlesList = function() {
+  const area = $('kgItemsList');
+  if (!area) return;
+  const cache = window._kgItemsCache || {};
+  const entries = Object.entries(cache).reverse();
+  if (!entries.length) {
+    area.innerHTML = '<div class="card">No models or articles published in Knowledge Ground yet.</div>';
+    return;
+  }
+  const q = ($('kgSearchInp')?.value || '').trim().toLowerCase();
+  let html = '';
+  const displayedIds = [];
+
+  entries.forEach(([kid, k]) => {
+    if (!k) return;
+    if (q && !(k.title || '').toLowerCase().includes(q) && !(k.authorName || '').toLowerCase().includes(q)) return;
+    displayedIds.push(kid);
+    const unseen = isItemUnseen('knowledge_ground', kid, k.createdAt);
+    const canDel = currentUser.isCO || (k.authorSerial === currentUser.serial);
+    const badges = [];
+    if (k.htmlContent && k.htmlContent.trim()) badges.push('🌐 HTML Model');
+    if (k.fileDataUrl) badges.push(`📁 ${esc(k.fileName || 'File')}`);
+    if (k.text && k.text.trim()) badges.push('📝 Text');
+
+    html += `
+      <div class="card" style="border-left:5px solid #5e35b1;cursor:pointer;" onclick="openKnowledgeDetailPage(${jsArg(kid)})">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="flex:1;min-width:0;">
+            <h3 class="preline" style="color:#5e35b1;">${unseen ? '<span class="inline-red-badge">1</span>' : ''}🧠 ${esc(k.title)}</h3>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px;">
+              By: <b>${esc(k.authorName || 'Elder')}</b> (${esc(k.authorTag || 'Elder')}) • ${fmtDate(k.createdAt)}
+            </div>
+            ${badges.length ? `<div style="margin-top:6px;display:flex;gap:5px;flex-wrap:wrap;">${badges.map(b => `<span class="status-tag" style="background:#5e35b1;">${b}</span>`).join('')}</div>` : ''}
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+            <span style="font-size:12px;color:var(--accent);font-weight:bold;">Open ▶</span>
+            ${canDel ? `<button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); deleteItemLive(${jsArg('knowledge_ground/' + kid)},'Knowledge Item')">Delete</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  area.innerHTML = html || '<div class="card">No matching titles found.</div>';
+  markCategoryItemsSeenBatch('knowledge_ground', displayedIds);
+};
+
+window.openKnowledgeDetailPage = async function(kid) {
+  if (currentUser?.isBlocked) return renderBlockedScreen();
+  const tag = getUserTag(currentUser);
+  const isFreeEntry = (tag === "Elder" || currentUser.isCO);
+  const ticketExpiresAt = currentUser.knowledgeTicketExpiresAt || 0;
+  if (!isFreeEntry && ticketExpiresAt <= Date.now()) {
+    toast('⏳ Your Knowledge Ground Pass has expired!');
+    return showKnowledgeGround();
+  }
+
+  clearScreenListeners();
+  currentScreenName = "knowledge_detail";
+  markItemAsSeen('knowledge_ground', kid);
+
+  let k = window._kgItemsCache?.[kid];
+  if (!k) {
+    const snap = await get(ref(db, `knowledge_ground/${kid}`));
+    if (!snap.exists()) {
+      toast('Item not found!');
+      return showKnowledgeGround();
+    }
+    k = snap.val();
+    window._kgItemsCache = window._kgItemsCache || {};
+    window._kgItemsCache[kid] = k;
+  }
+
+  const canDel = currentUser.isCO || (k.authorSerial === currentUser.serial);
+  const hasHtml = Boolean(k.htmlContent && k.htmlContent.trim());
+  const hasFile = Boolean(k.fileDataUrl);
+
+  let mediaBlock = '';
+  if (hasHtml) {
+    mediaBlock += `
+      <div class="card" style="padding:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
+          <b style="color:var(--accent);font-size:13px;">🌐 Interactive HTML Model</b>
+          <button class="btn btn-sm" onclick="openKnowledgeFullscreen(${jsArg(kid)})">🔍 Open Full Browser Tab</button>
+        </div>
+        <iframe style="width:100%;height:72vh;min-height:420px;border:1px solid var(--border);border-radius:10px;background:#fff;" sandbox="allow-scripts" srcdoc="${esc(k.htmlContent)}"></iframe>
+      </div>
+    `;
+  }
+  if (hasFile) {
+    const fType = (k.fileType || '').toLowerCase();
+    const fName = k.fileName || 'attachment';
+    let fileViewer = '';
+    if (fType.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(fName)) {
+      fileViewer = `<div style="text-align:center;"><img src="${esc(k.fileDataUrl)}" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:8px;border:1px solid var(--border);"></div>`;
+    } else if (fType === 'application/pdf' || /\.pdf$/i.test(fName)) {
+      fileViewer = `<iframe src="${esc(k.fileDataUrl)}" style="width:100%;height:72vh;min-height:420px;border:1px solid var(--border);border-radius:8px;background:#fff;"></iframe>`;
+    } else {
+      fileViewer = `<p style="font-size:13px;color:var(--muted);">📁 File attached: <b>${esc(fName)}</b></p>`;
+    }
+    mediaBlock += `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;">
+          <b>📁 ${esc(fName)}</b>
+          <a href="${esc(k.fileDataUrl)}" download="${esc(fName)}" class="btn btn-sm btn-warning" style="text-decoration:none;">⬇️ Download File</a>
+        </div>
+        ${fileViewer}
+      </div>
+    `;
+  }
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="showKnowledgeGround()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span style="font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:58%;">${esc(k.title)}</span>
+          <div style="display:flex;gap:4px;">
+            ${!isFreeEntry ? `<span class="status-tag" style="background:var(--warning);" id="kgDetailClock">${formatHMS(ticketExpiresAt - Date.now())}</span>` : ''}
+            ${canDel ? `<button class="btn btn-danger btn-sm" onclick="deleteKnowledgeDetailAndBack(${jsArg(kid)})">🗑️</button>` : ''}
+          </div>
+        </div>
+      </header>
+      <div class="main-content" style="padding-bottom:30px;">
+        <div class="card" style="border-left:5px solid #5e35b1;">
+          <h2 class="preline" style="color:#5e35b1;">🧠 ${linkifyEsc(k.title)}</h2>
+          <small style="color:var(--muted);display:block;margin-top:4px;">By: <b>${esc(k.authorName || 'Elder')}</b> (${esc(k.authorTag || 'Elder')}) • ${fmtDate(k.createdAt)}</small>
+          ${k.text ? `<hr style="border-color:var(--border);margin:10px 0;"><div class="preline allow-copy" style="font-size:14px;line-height:1.7;">${linkifyEsc(k.text)}</div>` : ''}
+        </div>
+        ${mediaBlock}
+      </div>
+    </div>
+  `;
+
+  if (!isFreeEntry) {
+    trackInterval(setInterval(() => {
+      const remT = (currentUser?.knowledgeTicketExpiresAt || 0) - Date.now();
+      if ($('kgDetailClock')) $('kgDetailClock').textContent = formatHMS(remT);
+      if (remT <= 0) {
+        toast('⏳ Your Knowledge Ground Pass time has expired!');
+        showKnowledgeGround();
+      }
+    }, 1000));
+  }
+};
+
+window.deleteKnowledgeDetailAndBack = async function(kid) {
+  if (confirm('⚠️ Are you sure you want to permanently delete this Knowledge Item?')) {
+    await remove(ref(db, `knowledge_ground/${kid}`));
+    toast('Deleted successfully!');
+    showKnowledgeGround();
+  }
+};
+
+setInterval(() => {
+  if (currentUser && !currentUser.isBlocked) {
+    checkAutoKnowledgePass(currentUser);
+  }
+}, 60000);
+
 // ==================== BOOT ====================
 (async function boot() {
   currentUser = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -10227,6 +10653,7 @@ window.triggerSmartQuestReset = async function() {
   await handleStartupURLParams();
   if (currentUser) {
     syncUserAndRender();
+    checkAutoKnowledgePass(currentUser);
   } else {
     renderAuth();
   }
