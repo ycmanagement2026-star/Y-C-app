@@ -7967,7 +7967,7 @@ window.coAllScoreRemove = async function() {
     Object.entries(uSnap.val()).forEach(([serial, u]) => {
 
 updates [`users/${serial}/score`] = 0;
-      updates[`users/${serial}/value`] = zeroVal;
+      if (!u.value) updates[`users/${serial}/value`] = zeroVal;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedScore`] = 0;
     });
     await update(ref(db), updates);
@@ -8738,6 +8738,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Serial Number:</b> <span class="copyable">${esc(u.serial)}</span></div>
           <div style="color:var(--accent2);"><b>🔒 Password:</b> <span class="copyable">${esc(u.password || '-')}</span></div>
           <div><b>Score:</b> <b id="scr_${esc(u.serial)}">${u.score || 0}</b></div>
+          <div><b>Highest Peak Score:</b> <b>${u.peakScore ?? u.score ?? 0}</b></div>
           <div><b>Magic Coins:</b> <b id="mc_${esc(u.serial)}">🪙 ${u.magicCoins || 0}</b></div>
           <div style="display:flex;align-items:center;gap:5px;"><b>YC Currency:</b> <b id="yc_${esc(u.serial)}" style="display:inline-flex;align-items:center;gap:4px;">${ycCoinBadge()} ${u.ycCurrency || 0}</b></div>
           <div><b>Spin Tokens:</b> <b id="st_${esc(u.serial)}">🎡 ${u.vipSpinTokens || 0}</b></div>
@@ -8753,7 +8754,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Board / Address:</b> ${esc(u.board || '-')} / ${esc(u.address || '-')}</div>
           <div><b>Others:</b> ${esc(u.others || '-')}</div>
           <div><b>VIP Tickets:</b> ${u.vipTickets || 0} | <b>VIP:</b> ${isUserVIP(u) ? 'Yes' : 'No'}</div>
-          <div><b>Value (Auto / Manual):</b> <span id="val_${esc(u.serial)}">${linkifyEsc(valText)}</span></div>
+          <div><b>Value (Never Drops):</b> <span id="val_${esc(u.serial)}">${linkifyEsc(valText)}</span></div>
         </div>
         <div class="card">
           ${renderMemberActionControlsHTML(u)}
@@ -9136,11 +9137,11 @@ window.openCOValueModal = async function(serial) {
   const curVal = u.value || getAutoValueForScore(u.score || 0);
   const autoTier = getAutoValueForScore(u.score || 0);
   showModal(`
-    <h3>📝 Value (Auto & Manual)</h3>
-    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Auto Tier for Score (${u.score || 0}): <b>${esc(autoTier)}</b></p>
+    <h3>📝 Value (Never Drops Automatically)</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Current Score Tier: <b>${esc(autoTier)}</b> | Peak Score: <b>${u.peakScore ?? u.score ?? 0}</b></p>
     <textarea class="input" id="coValInp" rows="3" placeholder="Write manual value...">${esc(curVal)}</textarea>
     <button class="btn btn-success" onclick="saveCOValue(${jsArg(serial)})">Save Manual Value</button>
-    <button class="btn btn-warning" onclick="saveCOValue(${jsArg(serial)}, ${jsArg(autoTier)})">🔄 Reset to Auto Tier (${esc(autoTier)})</button>
+    <button class="btn btn-warning" onclick="saveCOValue(${jsArg(serial)}, ${jsArg(autoTier)})">🔄 Sync to Current Score Tier (${esc(autoTier)})</button>
     <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
   `);
 };
@@ -10212,9 +10213,9 @@ window.triggerSmartQuestReset = async function() {
     if(snap.exists()) {
       let updates = {};
       const zeroVal = getAutoValueForScore(0);
-      Object.keys(snap.val()).forEach(serial => {
+      Object.entries(snap.val()).forEach(([serial, u]) => {
         updates[`users/${serial}/score`] = 0;
-        updates[`users/${serial}/value`] = zeroVal;
+        if (!u.value) updates[`users/${serial}/value`] = zeroVal;
       });
       await update(ref(db), updates);
     }
@@ -10224,9 +10225,261 @@ window.triggerSmartQuestReset = async function() {
   }
 };
 
-// ==================== UPDATES: KNOWLEDGE GROUND FULL-PAGE + AUTO PASS & PRACTICE OPTION SHUFFLE ====================
+// ==================== NON-DECREASING VALUE + KNOWLEDGE GROUND FULL-PAGE + PRACTICE OPTION SHUFFLE ====================
 let autoKnowledgePassLock = false;
 DEFAULT_CONFIG.autoKnowledgePassHours = 48;
+
+function getValueTierIndex(label) {
+  const clean = String(label || '').trim().toLowerCase();
+  return VALUE_TIERS.findIndex(t => t.label.toLowerCase() === clean);
+}
+
+function resolveNonDecreasingValue(userObj, newScore) {
+  const candidateVal = getAutoValueForScore(newScore);
+  const curVal = String(userObj?.value || '').trim();
+  if (!curVal) return candidateVal;
+  const curIdx = getValueTierIndex(curVal);
+  const candIdx = getValueTierIndex(candidateVal);
+  if (curIdx !== -1) {
+    return candIdx > curIdx ? candidateVal : curVal;
+  }
+  const prevPeak = Number(userObj?.peakScore ?? userObj?.score ?? 0);
+  const prevPeakIdx = getValueTierIndex(getAutoValueForScore(prevPeak));
+  return (newScore > prevPeak && candIdx > prevPeakIdx) ? candidateVal : curVal;
+}
+
+updateUserScoreAndValue = async function(serial, newScore, extraPatch = {}) {
+  const floored = applyScoreFloor(newScore);
+  const uRef = ref(db, 'users/' + serial);
+  const uSnap = await get(uRef);
+  const u = uSnap.exists() ? uSnap.val() : {};
+  const nextVal = resolveNonDecreasingValue(u, floored);
+  const prevPeak = Number(u.peakScore ?? u.score ?? 0);
+  const nextPeak = Math.max(prevPeak, floored);
+  await update(uRef, {
+    score: floored,
+    value: nextVal,
+    peakScore: nextPeak,
+    ...extraPatch
+  });
+  return { score: floored, value: nextVal };
+};
+
+window.saveUserProfile = async function() {
+  const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
+  if(uCheckSnap.exists() && uCheckSnap.val().isBlocked) return renderBlockedScreen();
+  const uVal = uCheckSnap.val() || {};
+
+  const profileData = {
+    name: $('pName').value.trim() || currentUser.name,
+    class: $('pClass').value.trim(),
+    school: $('pSchool').value.trim(),
+    rollCategory: $('pRollCat').value.trim(),
+    board: $('pBoard').value.trim(),
+    gender: $('pGender').value,
+    address: $('pAddress').value.trim(),
+    mobile: $('pMobile').value.trim(),
+    others: $('pOthers').value.trim()
+  };
+
+  let currentScore = uVal.score || 0;
+  let hasUpdatedBefore = uVal.profileUpdated || false;
+  let updates = { ...profileData };
+  const editCost = parseInt(appConfig.profileEditCost ?? 50) || 0;
+
+  if(hasUpdatedBefore && editCost > 0) {
+    if(!appConfig.allowNegativeScore && currentScore < editCost) {
+      playCustomSound('alert');
+      toast(`Insufficient score (minimum ${editCost} needed) to edit profile!`);
+      return;
+    }
+    const nextScore = applyScoreFloor(currentScore - editCost);
+    updates.score = nextScore;
+    updates.value = resolveNonDecreasingValue(uVal, nextScore);
+    updates.peakScore = Math.max(Number(uVal.peakScore ?? currentScore), nextScore);
+    playCustomSound('point_cut');
+    toast(`${editCost} score deducted for profile update!`);
+  } else {
+    updates.profileUpdated = true;
+    playCustomSound('point_gain');
+    toast('Profile data saved successfully!');
+  }
+
+  await update(ref(db, 'users/' + currentUser.serial), updates);
+};
+
+window.executeQuickExchange = async function(mode, itemKey, rawMul) {
+  const mul = parseInt(rawMul, 10);
+  if (isNaN(mul) || mul <= 0) {
+    playCustomSound('alert');
+    return toast('Enter a valid quantity (1 or more)!');
+  }
+  const cfg = exchangeConfig || DEFAULT_EXCHANGE_CONFIG;
+  const rule = mode === 'sell' ? cfg.sell?.[itemKey] : cfg.buy?.[itemKey];
+  if (!rule || rule.enabled === false) return toast('This exchange is currently disabled!');
+
+  const uRef = ref(db, 'users/' + currentUser.serial);
+  const uSnap = await get(uRef);
+  if (!uSnap.exists()) return;
+  const u = uSnap.val();
+  const field = rule.field;
+  const curItem = u[field] || 0;
+  const curYC = u.ycCurrency || 0;
+
+  if (mode === 'sell') {
+    const needItem = Math.max(1, parseInt(rule.give) || 1) * mul;
+    const gainYC = Math.max(1, parseInt(rule.getYC) || 1) * mul;
+    if (curItem < needItem) {
+      playCustomSound('alert');
+      return toast(`Insufficient ${rule.label}! Need ${needItem}, you have ${curItem}.`);
+    }
+    const nextItemVal = curItem - needItem;
+    const patch = {
+      [field]: nextItemVal,
+      ycCurrency: curYC + gainYC
+    };
+    if (field === 'score') {
+      patch.value = resolveNonDecreasingValue(u, nextItemVal);
+      patch.peakScore = Math.max(Number(u.peakScore ?? u.score ?? 0), nextItemVal);
+    }
+    await update(uRef, patch);
+    if (field === 'magicCoins') await recordVIPTaskEvents(currentUser.serial, { use_magic_coin: 1 });
+    playCustomSound('purchase');
+    toast(`✅ Sold ${needItem} ${rule.label} for +${gainYC} YC!`);
+  } else {
+    const needYC = Math.max(1, parseInt(rule.costYC) || 1) * mul;
+    const gainItem = Math.max(1, parseInt(rule.getAmt) || 1) * mul;
+    if (curYC < needYC) {
+      playCustomSound('alert');
+      return toast(`Insufficient YC! Need ${needYC} YC, you have ${curYC} YC.`);
+    }
+    const nextItemVal = curItem + gainItem;
+    const patch = {
+      ycCurrency: curYC - needYC,
+      [field]: nextItemVal
+    };
+    if (field === 'score') {
+      patch.value = resolveNonDecreasingValue(u, nextItemVal);
+      patch.peakScore = Math.max(Number(u.peakScore ?? u.score ?? 0), nextItemVal);
+    }
+    if (field === 'magicCoins') patch.magicCoinsUpdatedAt = Date.now();
+    await update(uRef, patch);
+    playCustomSound('level_up');
+    toast(`✅ Bought +${gainItem} ${rule.label} for ${needYC} YC!`);
+  }
+};
+
+window.spinVIPWheel = async function() {
+  if (window._isWheelSpinning) return;
+  const cfg = window._activeSpinConfig || DEFAULT_LUCKY_SPIN;
+  const uRef = ref(db, 'users/' + currentUser.serial);
+  const uSnap = await get(uRef);
+  if (!uSnap.exists()) return;
+  const u = uSnap.val();
+  const tokens = u.vipSpinTokens || 0;
+  if (tokens < 1) {
+    playCustomSound('alert');
+    return toast('🎡 No Spin Tokens left! Complete VIP Tasks or ask CO for tokens.');
+  }
+
+  window._isWheelSpinning = true;
+  if ($('spinNowBtn')) $('spinNowBtn').disabled = true;
+
+  await update(uRef, { vipSpinTokens: tokens - 1, seenLuckySpinTokens: tokens - 1 });
+  if ($('spinTokenCount')) $('spinTokenCount').textContent = tokens - 1;
+  await recordVIPTaskEvents(currentUser.serial, { vip_spin: 1 });
+
+  const n = 11;
+  const winIdx = Math.floor(Math.random() * n);
+  const arcDeg = 360 / n;
+  const wedgeCenterDeg = (winIdx * arcDeg) + (arcDeg / 2);
+  const targetMod = (360 - wedgeCenterDeg) % 360;
+  const curMod = (window._spinWheelRotation % 360 + 360) % 360;
+  let deltaDeg = targetMod - curMod;
+  if (deltaDeg < 0) deltaDeg += 360;
+  const jitter = (Math.random() - 0.5) * (arcDeg * 0.45);
+  window._spinWheelRotation += (360 * 6) + deltaDeg + jitter;
+
+  const canvas = $('luckyWheelCanvas');
+  if (canvas) {
+    canvas.style.transform = `rotate(${window._spinWheelRotation}deg)`;
+  }
+  playCustomSound('wheel_spin');
+
+  setTimeout(async () => {
+    try {
+      const freshSnap = await get(uRef);
+      const freshU = freshSnap.val() || {};
+      let addScore = 0, addCoins = 0, addTickets = 0, addSpinTokens = 0, addPracticeTickets = 0, addKnowledgeTickets = 0;
+      let wonList = [];
+      const applyPrize = (p) => {
+        const amt = parseInt(p.amount) || 0;
+        if (p.type === 'score') addScore += amt;
+        else if (p.type === 'magic_coins') addCoins += amt;
+        else if (p.type === 'vip_ticket') addTickets += amt;
+        else if (p.type === 'spin_token') addSpinTokens += amt;
+        else if (p.type === 'practice_ticket') addPracticeTickets += amt;
+        else if (p.type === 'knowledge_ticket') addKnowledgeTickets += amt;
+        wonList.push(p.label);
+      };
+
+      let prizeSummary = '';
+      if (winIdx === 10) {
+        cfg.prizes.forEach(applyPrize);
+        prizeSummary = `🌟 ${cfg.jackpotLabel} (All 10 Prizes!)`;
+      } else {
+        const p = cfg.prizes[winIdx];
+        applyPrize(p);
+        prizeSummary = p.label;
+      }
+
+      const patch = {};
+      if (addScore) {
+        const nextScore = applyScoreFloor((freshU.score || 0) + addScore);
+        patch.score = nextScore;
+        patch.value = resolveNonDecreasingValue(freshU, nextScore);
+        patch.peakScore = Math.max(Number(freshU.peakScore ?? freshU.score ?? 0), nextScore);
+      }
+      if (addCoins) {
+        patch.magicCoins = (freshU.magicCoins || 0) + addCoins;
+        patch.magicCoinsUpdatedAt = Date.now();
+      }
+      if (addTickets) patch.vipTickets = (freshU.vipTickets || 0) + addTickets;
+      if (addSpinTokens) {
+        patch.vipSpinTokens = (freshU.vipSpinTokens || 0) + addSpinTokens;
+        patch.seenLuckySpinTokens = patch.vipSpinTokens;
+      }
+      if (addPracticeTickets) patch.practiceTickets = (freshU.practiceTickets || 0) + addPracticeTickets;
+      if (addKnowledgeTickets) patch.knowledgeTickets = (freshU.knowledgeTickets || 0) + addKnowledgeTickets;
+      if (Object.keys(patch).length) await update(uRef, patch);
+
+      await recordVIPTaskEvents(currentUser.serial, { claim_rewards: 1 });
+
+      await push(ref(db, 'lucky_spin/logs'), {
+        serial: currentUser.serial,
+        userName: currentUser.name,
+        prizeText: prizeSummary,
+        isJackpot: winIdx === 10,
+        time: Date.now()
+      });
+
+      if ($('spinTokenCount')) $('spinTokenCount').textContent = (freshU.vipSpinTokens || 0) + addSpinTokens;
+      playCustomSound('victory');
+
+      showModal(`
+        <div style="text-align:center;">
+          <h2 style="color:var(--vip);">🎉 Congratulations!</h2>
+          <p style="font-size:16px;font-weight:bold;margin:10px 0;color:var(--success);">${esc(prizeSummary)}</p>
+          ${winIdx === 10 ? `<div style="text-align:left;background:var(--bg);padding:10px;border-radius:8px;font-size:12px;margin:8px 0;"><b>All Won Prizes:</b><br>${wonList.map((w, i) => `${i+1}. ${esc(w)}`).join('<br>')}</div>` : ''}
+          <button class="btn btn-vip" onclick="closeModal()">Awesome!</button>
+        </div>
+      `);
+    } finally {
+      window._isWheelSpinning = false;
+      if ($('spinNowBtn')) $('spinNowBtn').disabled = false;
+    }
+  }, 4300);
+};
 
 function shuffleOptionsList(opts) {
   const copy = Array.isArray(opts) ? [...opts] : [];
@@ -10629,6 +10882,38 @@ window.openKnowledgeDetailPage = async function(kid) {
     }, 1000));
   }
 };
+
+window.deleteKnowledgeDetailAndBack = async function(kid) {
+  if (confirm('⚠️ Are you sure you want to permanently delete this Knowledge Item?')) {
+    await remove(ref(db, `knowledge_ground/${kid}`));
+    toast('Deleted successfully!');
+    showKnowledgeGround();
+  }
+};
+
+setInterval(() => {
+  if (currentUser && !currentUser.isBlocked) {
+    checkAutoKnowledgePass(currentUser);
+  }
+}, 60000);
+
+// ==================== BOOT ====================
+(async function boot() {
+  currentUser = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  syncGlobalConfigListener();
+  syncExchangeConfigListener();
+  syncVIPTasksPoolListener();
+  await handleStartupURLParams();
+  if (currentUser) {
+    syncUserAndRender();
+    checkAutoKnowledgePass(currentUser);
+  } else {
+    renderAuth();
+  }
+})();
+</script>
+</body>
+</html>
 
 window.deleteKnowledgeDetailAndBack = async function(kid) {
   if (confirm('⚠️ Are you sure you want to permanently delete this Knowledge Item?')) {
