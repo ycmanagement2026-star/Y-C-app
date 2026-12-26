@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -165,21 +164,24 @@ textarea.input { resize: vertical; font-family: inherit; }
 .score-control-btn {
   padding: 4px 7px; font-size: 11px; cursor: pointer; border-radius: 4px; border: 1px solid var(--border); font-weight:bold;
 }
-.indicator-dot {
-  position: absolute; top: 8px; right: 8px; width: 11px; height: 11px; border-radius: 50%; display: none; z-index: 10;
+.count-badge-red {
+  position: absolute; top: 6px; right: 6px;
+  background: var(--accent2); color: #fff;
+  font-size: 10px; font-weight: bold; padding: 1px 6px;
+  border-radius: 999px; min-width: 18px; text-align: center;
+  line-height: 1.4; display: none; z-index: 12;
+  box-shadow: 0 2px 6px rgba(211, 47, 47, 0.45);
 }
-.indicator-dot.red { background-color: #4caf50; box-shadow: 0 0 7px #4caf50; }
-.indicator-dot.green { background-color: #4caf50; box-shadow: 0 0 7px #4caf50; }
+.inline-red-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent2); color: #fff;
+  font-size: 10px; font-weight: bold; padding: 1px 6px;
+  border-radius: 999px; min-width: 17px; text-align: center;
+  margin-right: 5px; vertical-align: middle; line-height: 1.35;
+}
 .blue-dot-quest {
   display: inline-block; width: 11px; height: 11px; border-radius: 50%;
   background: #1976d2; box-shadow: 0 0 6px #1976d2; margin-right: 6px; vertical-align: middle;
-}
-.green-dot-inline {
-  display:inline-block; width:10px; height:10px; border-radius:50%; background:#4caf50; box-shadow:0 0 6px #4caf50; margin-right:5px; vertical-align:middle;
-}
-.new-label-tag {
-  position: absolute; top: -5px; left: 50%; transform: translateX(-50%); background: #2e7d32;
-  color: white; font-size: 9px; font-weight: bold; padding: 1px 6px; border-radius: 4px; display: none; z-index: 11;
 }
 .modal-backdrop {
   position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.55);
@@ -214,6 +216,7 @@ textarea.input { resize: vertical; font-family: inherit; }
   color: #fff; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
   box-shadow: 0 3px 10px rgba(142, 36, 170, 0.25); cursor: pointer;
+  position: relative;
 }
 .vip-switch-bar.locked {
   background: linear-gradient(135deg, #546e7a, #455a64);
@@ -251,7 +254,7 @@ textarea.input { resize: vertical; font-family: inherit; }
   background: rgba(24, 28, 36, 0.94); color: #fff; border-radius: 12px;
   padding: 10px 14px; box-shadow: 0 6px 20px rgba(0,0,0,0.32);
   display: flex; align-items: center; gap: 10px; pointer-events: auto; cursor: pointer;
-  border-left: 4px solid #4caf50; animation: notifSlideDown 0.28s ease-out;
+  border-left: 4px solid #d32f2f; animation: notifSlideDown 0.28s ease-out;
 }
 @keyframes notifSlideDown {
   from { opacity: 0; transform: translateY(-18px) scale(0.97); }
@@ -309,6 +312,15 @@ textarea.input { resize: vertical; font-family: inherit; }
   background:linear-gradient(135deg,#1565c0,#6a1b9a); color:#fff; border-radius:12px; padding:12px; margin-bottom:12px;
 }
 .la-team-box { text-align:center; background:rgba(255,255,255,0.14); padding:8px; border-radius:8px; }
+.lb-row-me {
+  background: linear-gradient(135deg, #e8f5e9, #c8e6c9) !important;
+  border: 2px solid #2e7d32 !important;
+  color: #1b5e20 !important;
+}
+.kg-iframe-box {
+  width: 100%; height: 280px; border: 1px solid var(--border);
+  border-radius: 8px; background: #fff; margin-top: 8px;
+}
 </style>
 </head>
 <body>
@@ -357,6 +369,68 @@ let vipTasksPoolCache = [];
 let vipReconcileLock = false;
 let autoPracticePassLock = false;
 
+const VALUE_TIERS = [
+  { min: 0, max: 20, label: 'Beginner (D)' },
+  { min: 20, max: 40, label: 'Beginner (C)' },
+  { min: 40, max: 60, label: 'Beginner (A)' },
+  { min: 60, max: 80, label: 'Beginner (B)' },
+  { min: 80, max: 100, label: 'Beginner (E)' },
+  { min: 100, max: 150, label: 'Runner (D)' },
+  { min: 150, max: 200, label: 'Runner (C)' },
+  { min: 200, max: 250, label: 'Runner (A)' },
+  { min: 250, max: 300, label: 'Runner (B)' },
+  { min: 300, max: 350, label: 'Runner (E)' },
+  { min: 350, max: 450, label: 'Flyer (D)' },
+  { min: 450, max: 550, label: 'Flyer (C)' },
+  { min: 550, max: 650, label: 'Flyer (A)' },
+  { min: 650, max: 750, label: 'Flyer (B)' },
+  { min: 750, max: 850, label: 'Flyer (E)' },
+  { min: 850, max: 1100, label: 'High Flyer (D)' },
+  { min: 1100, max: 1350, label: 'High Flyer (C)' },
+  { min: 1350, max: 1600, label: 'High Flyer (A)' },
+  { min: 1600, max: 1850, label: 'High Flyer (B)' },
+  { min: 1850, max: 2100, label: 'High Flyer (E)' },
+  { min: 2100, max: 2580, label: 'Tide (D)' },
+  { min: 2580, max: 3060, label: 'Tide (C)' },
+  { min: 3060, max: 3540, label: 'Tide (A)' },
+  { min: 3540, max: 4020, label: 'Tide (B)' },
+  { min: 4020, max: 4500, label: 'Tide (E)' },
+  { min: 4500, max: 5500, label: 'Proper (D)' },
+  { min: 5500, max: 6500, label: 'Proper (C)' },
+  { min: 6500, max: 7500, label: 'Proper (A)' },
+  { min: 7500, max: 8500, label: 'Proper (B)' },
+  { min: 8500, max: 9500, label: 'Proper (E)' },
+  { min: 9500, max: 11000, label: 'Fighter (D)' },
+  { min: 11000, max: 12500, label: 'Fighter (C)' },
+  { min: 12500, max: 14000, label: 'Fighter (A)' },
+  { min: 14000, max: 15500, label: 'Fighter (B)' },
+  { min: 15500, max: 17000, label: 'Fighter (E)' },
+  { min: 17000, max: 21000, label: 'Commander (D)' },
+  { min: 21000, max: 25000, label: 'Commander (C)' },
+  { min: 25000, max: 29000, label: 'Commander (A)' },
+  { min: 29000, max: 33000, label: 'Commander (B)' },
+  { min: 33000, max: 37000, label: 'Commander (E)' },
+  { min: 37000, max: 46600, label: 'Master (D)' },
+  { min: 46600, max: 56200, label: 'Master (C)' },
+  { min: 56200, max: 65800, label: 'Master (A)' },
+  { min: 65800, max: 75400, label: 'Master (B)' },
+  { min: 75400, max: 85000, label: 'Master (E)' },
+  { min: 85000, max: 100000, label: 'Professor (D)' },
+  { min: 100000, max: 115000, label: 'Professor (C)' },
+  { min: 115000, max: 130000, label: 'Professor (A)' },
+  { min: 130000, max: 145000, label: 'Professor (B)' },
+  { min: 145000, max: Infinity, label: 'Professor (E)' }
+];
+
+function getAutoValueForScore(score) {
+  const s = Number(score) || 0;
+  if (s < 20) return VALUE_TIERS[0].label;
+  for (let i = 0; i < VALUE_TIERS.length; i++) {
+    if (s >= VALUE_TIERS[i].min && s < VALUE_TIERS[i].max) return VALUE_TIERS[i].label;
+  }
+  return VALUE_TIERS[VALUE_TIERS.length - 1].label;
+}
+
 const DEFAULT_CONFIG = {
   serialCostCoins: 100,
   serialCostTickets: 10,
@@ -369,6 +443,7 @@ const DEFAULT_CONFIG = {
   liveArenaPointStep: 10,
   liveArenaWinScore: 50,
   practiceTicketMinutes: 60,
+  knowledgeTicketMinutes: 60,
   autoPracticePassHours: 48
 };
 let appConfig = { ...DEFAULT_CONFIG };
@@ -379,14 +454,16 @@ const DEFAULT_EXCHANGE_CONFIG = {
     magicCoins: { enabled: true, give: 10, getYC: 5, label: 'Magic Coins 🪙', field: 'magicCoins' },
     vipTickets: { enabled: true, give: 1, getYC: 15, label: 'VIP Tickets 🎫', field: 'vipTickets' },
     vipSpinTokens: { enabled: true, give: 1, getYC: 10, label: 'Spin Tokens 🎡', field: 'vipSpinTokens' },
-    practiceTickets: { enabled: true, give: 1, getYC: 8, label: 'Practice Ground Pass 🎟️', field: 'practiceTickets' }
+    practiceTickets: { enabled: true, give: 1, getYC: 8, label: 'Practice Ground Pass 🎟️', field: 'practiceTickets' },
+    knowledgeTickets: { enabled: true, give: 1, getYC: 8, label: 'Knowledge Ground Pass 🧠', field: 'knowledgeTickets' }
   },
   buy: {
     score: { enabled: true, costYC: 10, getAmt: 50, label: 'Score ⭐', field: 'score' },
     magicCoins: { enabled: true, costYC: 8, getAmt: 10, label: 'Magic Coins 🪙', field: 'magicCoins' },
     vipTickets: { enabled: true, costYC: 20, getAmt: 1, label: 'VIP Tickets 🎫', field: 'vipTickets' },
     vipSpinTokens: { enabled: true, costYC: 15, getAmt: 1, label: 'Spin Tokens 🎡', field: 'vipSpinTokens' },
-    practiceTickets: { enabled: true, costYC: 12, getAmt: 1, label: 'Practice Ground Pass 🎟️', field: 'practiceTickets' }
+    practiceTickets: { enabled: true, costYC: 12, getAmt: 1, label: 'Practice Ground Pass 🎟️', field: 'practiceTickets' },
+    knowledgeTickets: { enabled: true, costYC: 12, getAmt: 1, label: 'Knowledge Ground Pass 🧠', field: 'knowledgeTickets' }
   }
 };
 let exchangeConfig = JSON.parse(JSON.stringify(DEFAULT_EXCHANGE_CONFIG));
@@ -418,25 +495,26 @@ const DEFAULT_LUCKY_SPIN = {
     { label: "🪙 25 Coins", type: "magic_coins", amount: 25 },
     { label: "+100 Score", type: "score", amount: 100 },
     { label: "🎡 +1 Spin Token", type: "spin_token", amount: 1 },
-    { label: "🪙 50 Coins", type: "magic_coins", amount: 50 },
-    { label: "🎟️ 1 Practice Ticket", type: "practice_ticket", amount: 1 },
+    { label: "🎟️ 1 Practice Pass", type: "practice_ticket", amount: 1 },
+    { label: "🧠 1 Knowledge Pass", type: "knowledge_ticket", amount: 1 },
     { label: "🎫 2 VIP Tickets", type: "vip_ticket", amount: 2 }
   ]
 };
 
-// Global Live Unread & Green Dot State
+// Global Live Unread & Red Number Badge State
 window._indicatorTimestamps = window._indicatorTimestamps || {};
 window._unreadState = {
   friends: {},
   groups: {},
-  coChat: false,
-  vipChat: false,
-  vipPanelChat: false,
-  hasReq: false,
+  coChatCount: 0,
+  vipChatCount: 0,
+  reqCount: 0,
+  totalContactCount: 0,
   latestContactActivityAt: 0,
   latestVipMsgAt: 0,
   coThreads: {},
-  pendingUpReqs: 0
+  pendingUpReqs: 0,
+  dupNameClusters: []
 };
 let _rawCache = {
   friends: {},
@@ -448,7 +526,20 @@ let _rawCache = {
   requests: {},
   lastReqSeenTime: 0,
   vip_messages: {},
-  up_requests: {}
+  up_requests: {},
+  all_users: {},
+  battles: {},
+  tf_battles: {},
+  paper_tests: {},
+  literature: {},
+  polls: {},
+  special_plus: {},
+  special_elder: {},
+  special_fight: {},
+  practice_sets: {},
+  choice_up_packs: {},
+  shared_links: {},
+  knowledge_ground: {}
 };
 
 // ==================== IN-APP NOTIFICATION STORE ====================
@@ -485,6 +576,11 @@ function updateNotificationBadgeUI() {
     badge.textContent = unread > 99 ? '99+' : String(unread);
     badge.style.display = unread > 0 ? 'inline-block' : 'none';
   }
+  if (currentUser?.isCO && $('coNotifBadgeCount')) {
+    const coTotal = (window._unreadState.pendingUpReqs || 0) + (window._unreadState.dupNameClusters?.length || 0);
+    $('coNotifBadgeCount').textContent = coTotal > 99 ? '99+' : String(coTotal);
+    $('coNotifBadgeCount').style.display = coTotal > 0 ? 'inline-block' : 'none';
+  }
 }
 
 function pushAppNotification({ icon = '🔔', title = 'Update', body = '', action = null, uniqueKey = null }) {
@@ -515,7 +611,7 @@ function pushAppNotification({ icon = '🔔', title = 'Update', body = '', actio
     toastEl.innerHTML = `
       <div style="font-size:20px;line-height:1;">${esc(icon)}</div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:12px;font-weight:bold;color:#81c784;">${esc(title)}</div>
+        <div style="font-size:12px;font-weight:bold;color:#ff8a80;">${esc(title)}</div>
         <div style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0.95;">${esc(item.body || 'Tap to view')}</div>
       </div>
       <div style="font-size:11px;opacity:0.7;">✕</div>
@@ -537,9 +633,9 @@ window.openNotificationsModal = function() {
     listHtml = '<div style="text-align:center;color:var(--muted);padding:20px 0;font-size:13px;">No notifications yet.</div>';
   } else {
     listHtml = appNotifications.map(n => `
-      <div class="card" style="margin-bottom:8px;cursor:pointer;background:${n.read ? 'var(--card)' : 'var(--bg)'};border-left:4px solid ${n.read ? 'var(--border)' : '#4caf50'};padding:10px;" onclick="openNotificationAction(${jsArg(n.id)})">
+      <div class="card" style="margin-bottom:8px;cursor:pointer;background:${n.read ? 'var(--card)' : 'var(--bg)'};border-left:4px solid ${n.read ? 'var(--border)' : 'var(--accent2)'};padding:10px;" onclick="openNotificationAction(${jsArg(n.id)})">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-          <div style="font-size:13px;font-weight:bold;">${!n.read ? '<span class="green-dot-inline"></span>' : ''}${esc(n.icon)} ${esc(n.title)}</div>
+          <div style="font-size:13px;font-weight:bold;">${!n.read ? '<span class="inline-red-badge">1</span>' : ''}${esc(n.icon)} ${esc(n.title)}</div>
           <small style="font-size:10px;color:var(--muted);white-space:nowrap;">${fmtDate(n.time)}</small>
         </div>
         ${n.body ? `<div class="preline" style="font-size:12px;color:var(--muted);margin-top:4px;">${esc(n.body)}</div>` : ''}
@@ -590,6 +686,7 @@ window.openNotificationAction = function(nid) {
   else if (act.go === 'literature') { showLiterature(); }
   else if (act.go === 'special') { showSpecialZone(); }
   else if (act.go === 'practice') { showPracticeGround(); }
+  else if (act.go === 'knowledge') { showKnowledgeGround(); }
   else if (act.go === 'choice_up') { showYourChoiceUp(); }
   else if (act.go === 'vip_panel') { openVIPPanel(); }
   else if (act.go === 'links') { showLinksScreen(); }
@@ -597,7 +694,119 @@ window.openNotificationAction = function(nid) {
   else if (act.go === 'co_chat') { openCOChat(); }
   else if (act.go === 'vip_chat') { openVIPChat(); }
   else if (act.go === 'quick_exchange') { openQuickExchange(); }
+  else if (act.go === 'co_choice_up') { coAddYourChoiceUp(); }
+  else if (act.go === 'co_alerts') { openCONotificationsModal(); }
   else if (act.go === 'notice_board') { renderHome(); }
+};
+
+// ==================== BENGALI / SIMILAR NAME DUPLICATE DETECTOR FOR CO ====================
+const BN_MAP = {
+  'অ':'a','আ':'a','ই':'i','ঈ':'i','উ':'u','ঊ':'u','ঋ':'ri','এ':'e','ঐ':'oi','ও':'o','ঔ':'ou',
+  'া':'a','ি':'i','ী':'i','ু':'u','ূ':'u','ৃ':'ri','ে':'e','ৈ':'oi','ো':'o','ৌ':'ou',
+  'ক':'k','খ':'kh','গ':'g','ঘ':'gh','ঙ':'ng','চ':'ch','ছ':'chh','জ':'j','ঝ':'jh','ঞ':'n',
+  'ট':'t','ঠ':'th','ড':'d','ঢ':'dh','ণ':'n','ত':'t','থ':'th','দ':'d','ধ':'dh','ন':'n',
+  'প':'p','ফ':'f','ব':'b','ভ':'bh','ম':'m','য':'j','র':'r','ল':'l','শ':'sh','ষ':'sh','স':'s','হ':'h',
+  'ড়':'r','ঢ়':'rh','য়':'y','ৎ':'t','ং':'ng','ঃ':'h','ঁ':'',
+  '০':'0','১':'1','২':'2','৩':'3','৪':'4','৫':'5','৬':'6','৭':'7','৮':'8','৯':'9'
+};
+
+function transliterateToBaseName(rawName) {
+  let s = String(rawName || '').trim().toLowerCase();
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (BN_MAP[ch] !== undefined) out += BN_MAP[ch];
+    else out += ch;
+  }
+  // Remove numbers, underscores, hyphens, punctuation & collapse spaces to get core name (e.g., "raj 1" -> "raj", "রাজ" -> "raj")
+  let core = out.replace(/[0-9_.\-!@#$%^&*()+=[\]{};:'",<>/?\\|`~]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Remove extra trailing spaces or single char separators
+  core = core.replace(/\s+/g, '');
+  // Normalize common vowel repetitions (e.g. raaj -> raj, ree -> ri)
+  core = core.replace(/(.)\1+/g, '$1');
+  return core;
+}
+
+function detectDuplicateNameClusters(usersMap) {
+  const groups = {};
+  Object.entries(usersMap || {}).forEach(([serial, u]) => {
+    if (!u || !u.name) return;
+    const base = transliterateToBaseName(u.name);
+    if (!base || base.length < 2) return;
+    if (!groups[base]) groups[base] = [];
+    groups[base].push({ serial, name: u.name, createdAt: u.createdAt || 0, score: u.score || 0, isBlocked: !!u.isBlocked });
+  });
+
+  const clusters = [];
+  Object.entries(groups).forEach(([base, arr]) => {
+    if (arr.length >= 2) {
+      arr.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      clusters.push({ base, accounts: arr });
+    }
+  });
+  clusters.sort((a, b) => b.accounts.length - a.accounts.length);
+  return clusters;
+}
+
+window.openCONotificationsModal = function() {
+  if (!currentUser?.isCO) return;
+  const reqs = Object.entries(_rawCache.up_requests || {})
+    .filter(([, r]) => r && r.status === 'pending')
+    .reverse();
+  const clusters = detectDuplicateNameClusters(_rawCache.all_users || {});
+
+  let reqHtml = '';
+  if (!reqs.length) {
+    reqHtml = '<div style="font-size:12px;color:var(--muted);padding:8px 0;">No pending purchase requests.</div>';
+  } else {
+    reqHtml = reqs.map(([rid, r]) => `
+      <div class="card" style="background:var(--bg);margin-bottom:8px;border-left:4px solid var(--warning);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b>🛒 ${esc(r.userName || r.serial)} (${esc(r.serial)})</b>
+          <small style="color:var(--muted);">${fmtDate(r.createdAt)}</small>
+        </div>
+        <div style="font-size:12px;margin:4px 0;">Pack: <b>${esc(r.packTitle)}</b> | ${r.packType === 'mrp' ? 'MRP: ' + esc(r.mrp) : '🪙 ' + r.magicCoins}</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:6px;">Mobile: ${esc(r.mobile || '-')}</div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-success btn-sm" onclick="handleChoiceUpRequest(${jsArg(rid)}, true).then(()=>openCONotificationsModal())">✅ Approve</button>
+          <button class="btn btn-danger btn-sm" onclick="handleChoiceUpRequest(${jsArg(rid)}, false).then(()=>openCONotificationsModal())">❌ Reject</button>
+          <button class="btn btn-sm" onclick="closeModal(); coAddYourChoiceUp()">Open Store</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  let dupHtml = '';
+  if (!clusters.length) {
+    dupHtml = '<div style="font-size:12px;color:var(--muted);padding:8px 0;">No repeated or similar account names detected.</div>';
+  } else {
+    dupHtml = clusters.map(c => `
+      <div class="card" style="background:var(--bg);margin-bottom:8px;border-left:4px solid var(--accent2);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <b style="color:var(--accent2);">🚨 Similar Name: "${esc(c.base)}"</b>
+          <span class="inline-red-badge">${c.accounts.length}</span>
+        </div>
+        ${c.accounts.map(a => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-top:1px solid var(--border);font-size:12px;">
+            <div><b>${esc(a.name)}</b> <small>(${esc(a.serial)})</small> ${a.isBlocked ? '<span style="color:var(--accent2);">[Blocked]</span>' : ''}<br><small style="color:var(--muted);">Score: ${a.score} | ${fmtDate(a.createdAt)}</small></div>
+            <button class="btn btn-sm" onclick="closeModal(); openCOMemberDetailPage(${jsArg(a.serial)})">Inspect</button>
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  }
+
+  showModal(`
+    <h3>🔔 CO Alerts (${reqs.length + clusters.length})</h3>
+    <div style="max-height:60vh;overflow-y:auto;margin-top:10px;">
+      <h4 style="color:var(--warning);margin-bottom:6px;">🛒 Purchase Requests (${reqs.length})</h4>
+      ${reqHtml}
+      <hr style="border-color:var(--border);margin:12px 0;">
+      <h4 style="color:var(--accent2);margin-bottom:6px;">👥 Duplicate / Similar Names (${clusters.length})</h4>
+      ${dupHtml}
+    </div>
+    <button class="btn btn-secondary" style="margin-top:10px;" onclick="closeModal()">Close</button>
+  `);
 };
 
 const screenUnsubs = [];
@@ -889,7 +1098,7 @@ async function checkAutoPracticePass(userObj) {
   }
 }
 
-// ==================== VIP DAILY LOOP TASK ENGINE (14 TASK TYPES + 3 REROLLS) ====================
+// ==================== VIP DAILY LOOP TASK ENGINE ====================
 function formatVIPTaskTitle(rawTitle, taskType, targetAmount) {
   const amt = Math.max(1, parseInt(targetAmount) || 1);
   const t = (rawTitle || '').trim();
@@ -935,6 +1144,7 @@ function syncVIPTasksPoolListener() {
     if (currentScreenName === 'vip_panel') {
       renderVIPPanelTasksUI();
     }
+    refreshIndicatorBadges();
   });
 }
 
@@ -1485,7 +1695,19 @@ function handlePushNotification(title, body) {
   }
 }
 
-// ==================== UNIFIED GREEN DOT, UNREAD & LIVE NOTIFICATION TRACKER ====================
+// ==================== CENTRALIZED SCORE + AUTO VALUE HELPER ====================
+async function updateUserScoreAndValue(serial, newScore, extraPatch = {}) {
+  const floored = applyScoreFloor(newScore);
+  const autoVal = getAutoValueForScore(floored);
+  await update(ref(db, 'users/' + serial), {
+    score: floored,
+    value: autoVal,
+    ...extraPatch
+  });
+  return { score: floored, value: autoVal };
+}
+
+// ==================== UNIFIED RED NUMBER COUNT BADGE TRACKER ====================
 function isIndicatorNew(sec) {
   const ts = window._indicatorTimestamps?.[sec] || 0;
   const lastSeen = parseInt(currentUser?.seenIndicators?.[sec] || "0", 10);
@@ -1497,6 +1719,17 @@ function isItemUnseen(category, itemId, itemCreatedAt = 0) {
   if (currentUser.seenItems?.[category]?.[itemId]) return false;
   const baseline = parseInt(currentUser.createdAt || "0", 10);
   return (itemCreatedAt || 0) >= baseline;
+}
+
+function countUnseenInMap(category, mapObj, filterFn = null) {
+  if (!mapObj || !currentUser) return 0;
+  let c = 0;
+  Object.entries(mapObj).forEach(([id, item]) => {
+    if (!item) return;
+    if (filterFn && !filterFn(id, item)) return;
+    if (isItemUnseen(category, id, item.createdAt)) c++;
+  });
+  return c;
 }
 
 function markItemAsSeen(category, itemId) {
@@ -1533,61 +1766,97 @@ function getLatestMsgObj(msgMap) {
   return latest;
 }
 
+function countUnreadMsgs(msgMap, mySerial, lastSeenTime, senderMatchFn = null) {
+  if (!msgMap) return 0;
+  let c = 0;
+  Object.values(msgMap).forEach(m => {
+    if (!m) return;
+    const isFromOther = senderMatchFn ? senderMatchFn(m) : (m.from !== mySerial);
+    if (isFromOther && (m.time || 0) > (lastSeenTime || 0)) c++;
+  });
+  return c;
+}
+
+function setRedBadge(elId, count) {
+  const el = $(elId);
+  if (!el) return;
+  const n = parseInt(count, 10) || 0;
+  if (n > 0) {
+    el.textContent = n > 99 ? '99+' : String(n);
+    el.style.display = el.classList.contains('inline-red-badge') ? 'inline-flex' : 'inline-block';
+  } else {
+    el.style.display = 'none';
+  }
+}
+
 function recomputeUnreadContactState() {
   if (!currentUser) return;
   const me = currentUser.serial;
   const uState = {
     friends: {},
     groups: {},
-    coChat: false,
-    vipChat: false,
-    hasReq: false,
+    coChatCount: 0,
+    vipChatCount: 0,
+    reqCount: 0,
+    totalContactCount: 0,
     latestContactActivityAt: 0,
     latestVipMsgAt: 0,
     coThreads: {},
-    pendingUpReqs: 0
+    pendingUpReqs: 0,
+    dupNameClusters: []
   };
 
   Object.keys(_rawCache.friends || {}).forEach(fid => {
     const chatId = [me, fid].sort().join('_');
-    const latest = getLatestMsgObj(_rawCache.chats?.[chatId]);
+    const msgMap = _rawCache.chats?.[chatId];
     const lastSeen = currentUser.seenChats?.[chatId] || 0;
-    if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
-      uState.friends[fid] = true;
-      if ((latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
+    const cnt = countUnreadMsgs(msgMap, me, lastSeen);
+    if (cnt > 0) {
+      uState.friends[fid] = cnt;
+      uState.totalContactCount += cnt;
+      const latest = getLatestMsgObj(msgMap);
+      if (latest && (latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
     }
   });
 
   Object.entries(_rawCache.groups || {}).forEach(([gid, g]) => {
     if (!g || !g.members || !g.members[me]) return;
-    const latest = getLatestMsgObj(_rawCache.group_chats?.[gid]);
+    const msgMap = _rawCache.group_chats?.[gid];
     const lastSeen = currentUser.seenGroupChats?.[gid] || 0;
-    if (latest && latest.from !== me && (latest.time || 0) > lastSeen) {
-      uState.groups[gid] = true;
-      if ((latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
+    const cnt = countUnreadMsgs(msgMap, me, lastSeen);
+    if (cnt > 0) {
+      uState.groups[gid] = cnt;
+      uState.totalContactCount += cnt;
+      const latest = getLatestMsgObj(msgMap);
+      if (latest && (latest.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latest.time || 0;
     }
   });
 
-  const latestCo = getLatestMsgObj(_rawCache.co_messages_me);
-  if (latestCo && latestCo.sender !== me && (latestCo.time || 0) > (currentUser.seenCOChat || 0)) {
-    uState.coChat = true;
-    if ((latestCo.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latestCo.time || 0;
+  const coCnt = countUnreadMsgs(_rawCache.co_messages_me, me, currentUser.seenCOChat || 0, (m) => m.sender !== me);
+  if (coCnt > 0) {
+    uState.coChatCount = coCnt;
+    uState.totalContactCount += coCnt;
+    const latestCo = getLatestMsgObj(_rawCache.co_messages_me);
+    if (latestCo && (latestCo.time || 0) > uState.latestContactActivityAt) uState.latestContactActivityAt = latestCo.time || 0;
   }
 
   const reqKeys = Object.keys(_rawCache.requests || {}).sort();
   const seenReqStr = currentUser.seenRequestKeys || "";
   const seenReqSet = new Set(seenReqStr ? seenReqStr.split(',') : []);
-  if (reqKeys.some(k => !seenReqSet.has(k))) {
-    uState.hasReq = true;
+  const unseenReqs = reqKeys.filter(k => !seenReqSet.has(k));
+  if (unseenReqs.length > 0) {
+    uState.reqCount = unseenReqs.length;
+    uState.totalContactCount += unseenReqs.length;
     const reqTs = _rawCache.lastReqSeenTime || Date.now();
     if (reqTs > uState.latestContactActivityAt) uState.latestContactActivityAt = reqTs;
   }
 
   if (isUserVIP(currentUser)) {
-    const latestVip = getLatestMsgObj(_rawCache.vip_messages);
-    if (latestVip && latestVip.from !== me && (latestVip.time || 0) > (currentUser.seenVIPChat || 0)) {
-      uState.vipChat = true;
-      uState.latestVipMsgAt = latestVip.time || 0;
+    const vipCnt = countUnreadMsgs(_rawCache.vip_messages, me, currentUser.seenVIPChat || 0);
+    if (vipCnt > 0) {
+      uState.vipChatCount = vipCnt;
+      const latestVip = getLatestMsgObj(_rawCache.vip_messages);
+      uState.latestVipMsgAt = latestVip?.time || 0;
     }
   }
 
@@ -1602,6 +1871,7 @@ function recomputeUnreadContactState() {
     Object.values(_rawCache.up_requests || {}).forEach(r => {
       if (r && r.status === 'pending') uState.pendingUpReqs++;
     });
+    uState.dupNameClusters = detectDuplicateNameClusters(_rawCache.all_users || {});
   }
 
   window._unreadState = uState;
@@ -1611,59 +1881,72 @@ function refreshIndicatorBadges() {
   if (!currentUser) return;
   recomputeUnreadContactState();
   const us = window._unreadState;
+  const now = Date.now();
 
-  // Notice: Quest, Notice Board and CO Panel do NOT have green lights!
-  const battleNew = isIndicatorNew('live_battles');
+  const megaCount = countUnseenInMap('mega_battle', _rawCache.battles, (_, b) => (b.endTimestamp || 0) > now) || (isIndicatorNew('mega_battle') ? 1 : 0);
+  const tfCount = countUnseenInMap('tf_battle', _rawCache.tf_battles, (_, b) => !b.endTimestamp || b.endTimestamp > now) || (isIndicatorNew('tf_battle') ? 1 : 0);
+  const paperCount = countUnseenInMap('paper_test', _rawCache.paper_tests, (_, p) => !p.endTimestamp || p.endTimestamp > now) || (isIndicatorNew('paper_test') ? 1 : 0);
+  const arenaCount = isIndicatorNew('live_arena') ? 1 : 0;
+  const battleCount = (isIndicatorNew('live_battles') || megaCount || tfCount || paperCount || arenaCount)
+    ? Math.max(1, megaCount + tfCount + paperCount + arenaCount)
+    : 0;
+
+  const litCount = countUnseenInMap('literature', _rawCache.literature) || (isIndicatorNew('literature') ? 1 : 0);
+  const pollCount = countUnseenInMap('polls', _rawCache.polls) || (isIndicatorNew('polls') ? 1 : 0);
+  const pracCount = countUnseenInMap('practice_sets', _rawCache.practice_sets) || (isIndicatorNew('practice_ground') ? 1 : 0);
+  const choiceUpCount = countUnseenInMap('choice_up', _rawCache.choice_up_packs) || (isIndicatorNew('choice_up') ? 1 : 0);
+  const linksCount = countUnseenInMap('links', _rawCache.shared_links) || (isIndicatorNew('links') ? 1 : 0);
+  const kgCount = countUnseenInMap('knowledge_ground', _rawCache.knowledge_ground) || (isIndicatorNew('knowledge_ground') ? 1 : 0);
+
   const tag = getUserTag(currentUser);
-  const canSpecial = tag !== "Member";
-  const specialNew = canSpecial && isIndicatorNew('special_zone');
-  const vipNew = isUserVIP(currentUser) && (isIndicatorNew('vip_panel') || (us.vipChat && us.latestVipMsgAt > (currentUser.seenVIPPanelAt || 0)));
+  const spPlusCount = (tag === 'Plus-Member' || currentUser.isCO) ? (countUnseenInMap('special_plus_member', _rawCache.special_plus) || (isIndicatorNew('special_plus_member') ? 1 : 0)) : 0;
+  const spElderCount = (tag === 'Elder' || currentUser.isCO) ? (countUnseenInMap('special_elder', _rawCache.special_elder) || (isIndicatorNew('special_elder') ? 1 : 0)) : 0;
+  const spFightCount = (tag === 'Elder' || currentUser.isCO) ? (Object.keys(_rawCache.special_fight || {}).length > 0 && isIndicatorNew('special_fight_room') ? Object.keys(_rawCache.special_fight || {}).length : 0) : 0;
+  const specialCount = tag === 'Member' ? 0 : (isIndicatorNew('special_zone') ? Math.max(1, spPlusCount + spElderCount + spFightCount) : (spPlusCount + spElderCount + spFightCount));
 
-  const simpleMap = {
-    live_battles: battleNew,
-    literature: isIndicatorNew('literature'),
-    polls: isIndicatorNew('polls'),
-    special_zone: specialNew,
-    practice_ground: isIndicatorNew('practice_ground'),
-    choice_up: isIndicatorNew('choice_up'),
-    vip_panel: vipNew,
-    links: isIndicatorNew('links')
-  };
-
-  Object.entries(simpleMap).forEach(([sec, hasNew]) => {
-    if ($(`dot_${sec}`)) $(`dot_${sec}`).style.display = hasNew ? 'block' : 'none';
-    if ($(`new_${sec}`)) $(`new_${sec}`).style.display = hasNew ? 'block' : 'none';
-  });
+  const curSpinTokens = currentUser.vipSpinTokens || 0;
+  const seenSpinTokens = currentUser.seenLuckySpinTokens;
+  const spinDelta = curSpinTokens > 0 ? (seenSpinTokens === undefined ? curSpinTokens : Math.max(0, curSpinTokens - seenSpinTokens)) : 0;
+  const vipTaskNew = isUserVIP(currentUser) && isIndicatorNew('vip_panel') ? 1 : 0;
+  const vipCount = isUserVIP(currentUser)
+    ? ((us.vipChatCount || 0) + vipTaskNew + (spinDelta > 0 ? 1 : 0))
+    : 0;
 
   const seenContactAt = currentUser.seenContactAt || 0;
-  const hasContactUnread = us.latestContactActivityAt > seenContactAt;
-  if ($('dot_contact')) $('dot_contact').style.display = hasContactUnread ? 'block' : 'none';
-  if ($('new_contact')) $('new_contact').style.display = hasContactUnread ? 'block' : 'none';
+  const contactCount = us.latestContactActivityAt > seenContactAt ? Math.max(1, us.totalContactCount) : 0;
+
+  setRedBadge('badge_live_battles', battleCount);
+  setRedBadge('badge_literature', litCount);
+  setRedBadge('badge_polls', pollCount);
+  setRedBadge('badge_special_zone', specialCount);
+  setRedBadge('badge_practice_ground', pracCount);
+  setRedBadge('badge_choice_up', choiceUpCount);
+  setRedBadge('badge_vip_panel', vipCount);
+  setRedBadge('badge_links', linksCount);
+  setRedBadge('badge_knowledge_ground', kgCount);
+  setRedBadge('badge_contact', contactCount);
 
   if (currentScreenName === 'contact') {
-    if ($('dot_inner_co_chat')) $('dot_inner_co_chat').style.display = us.coChat ? 'inline-block' : 'none';
-    if ($('dot_inner_vip_chat')) $('dot_inner_vip_chat').style.display = us.vipChat ? 'inline-block' : 'none';
-    if ($('dot_inner_req')) $('dot_inner_req').style.display = us.hasReq ? 'inline-block' : 'none';
+    setRedBadge('badge_inner_co_chat', us.coChatCount);
+    setRedBadge('badge_inner_vip_chat', us.vipChatCount);
+    setRedBadge('badge_inner_req', us.reqCount);
     if (typeof window.renderFilteredFriends === 'function') window.renderFilteredFriends();
     if (typeof window.renderGroupChatsList === 'function') window.renderGroupChatsList();
   }
   if (currentScreenName === 'battle') {
-    if ($('dot_inner_mega_battle')) $('dot_inner_mega_battle').style.display = isIndicatorNew('mega_battle') ? 'inline-block' : 'none';
-    if ($('dot_inner_tf_battle')) $('dot_inner_tf_battle').style.display = isIndicatorNew('tf_battle') ? 'inline-block' : 'none';
-    if ($('dot_inner_paper_test')) $('dot_inner_paper_test').style.display = isIndicatorNew('paper_test') ? 'inline-block' : 'none';
-    if ($('dot_inner_live_arena')) $('dot_inner_live_arena').style.display = isIndicatorNew('live_arena') ? 'inline-block' : 'none';
+    setRedBadge('badge_inner_mega_battle', megaCount);
+    setRedBadge('badge_inner_tf_battle', tfCount);
+    setRedBadge('badge_inner_paper_test', paperCount);
+    setRedBadge('badge_inner_live_arena', arenaCount);
   }
   if (currentScreenName === 'special_zone') {
-    if ($('dot_inner_sp_plus')) $('dot_inner_sp_plus').style.display = isIndicatorNew('special_plus_member') ? 'inline-block' : 'none';
-    if ($('dot_inner_sp_elder')) $('dot_inner_sp_elder').style.display = isIndicatorNew('special_elder') ? 'inline-block' : 'none';
-    if ($('dot_inner_sp_fight')) $('dot_inner_sp_fight').style.display = isIndicatorNew('special_fight_room') ? 'inline-block' : 'none';
+    setRedBadge('badge_inner_sp_plus', spPlusCount);
+    setRedBadge('badge_inner_sp_elder', spElderCount);
+    setRedBadge('badge_inner_sp_fight', spFightCount);
   }
   if (currentScreenName === 'vip_panel') {
-    if ($('dot_inner_vip_chat')) $('dot_inner_vip_chat').style.display = us.vipChat ? 'inline-block' : 'none';
-    const curSpinTokens = currentUser.vipSpinTokens || 0;
-    const seenSpinTokens = currentUser.seenLuckySpinTokens;
-    const hasNewSpinTokens = curSpinTokens > 0 && (seenSpinTokens === undefined ? true : curSpinTokens > seenSpinTokens);
-    if ($('dot_inner_vip_spin')) $('dot_inner_vip_spin').style.display = hasNewSpinTokens ? 'inline-block' : 'none';
+    setRedBadge('badge_inner_vip_chat', us.vipChatCount);
+    setRedBadge('badge_inner_vip_spin', spinDelta);
   }
   updateNotificationBadgeUI();
 }
@@ -1678,6 +1961,7 @@ const INDICATOR_NOTIF_META = {
   polls: { icon: '📊', title: 'New Poll Published!', body: 'Cast your vote in the Poll Center.', go: 'poll' },
   special_zone: { icon: '✒️', title: 'Special Zone Update!', body: 'New challenge in Special Zone.', go: 'special' },
   practice_ground: { icon: '🏋️', title: 'New Practice Set!', body: 'Fresh questions added to Practice Ground.', go: 'practice' },
+  knowledge_ground: { icon: '🧠', title: 'Knowledge Ground Update!', body: 'New model or article added in Knowledge Ground.', go: 'knowledge' },
   choice_up: { icon: '🛒', title: 'New Your Choice Up Pack!', body: 'Check out the new pack in Your Choice Up.', go: 'choice_up' },
   notice_board: { icon: '📌', title: 'Notice Board Updated!', body: 'Important new notice posted.', go: 'notice_board' },
   vip_panel: { icon: '👑', title: 'New VIP Task!', body: 'A new VIP task was added to the loop.', go: 'vip_panel' },
@@ -1694,7 +1978,7 @@ function listenForGlobalIndicators() {
   const sections = [
     'quests', 'live_battles', 'mega_battle', 'tf_battle', 'paper_test', 'live_arena',
     'literature', 'polls', 'special_zone', 'special_plus_member', 'special_elder', 'special_fight_room',
-    'practice_ground', 'choice_up', 'notice_board', 'vip_panel', 'links'
+    'practice_ground', 'knowledge_ground', 'choice_up', 'notice_board', 'vip_panel', 'links'
   ];
   sections.forEach(sec => {
     onValue(ref(db, `indicators/${sec}`), snap => {
@@ -1714,6 +1998,28 @@ function listenForGlobalIndicators() {
         });
       }
       notifWatcherInit[`ind_${sec}`] = true;
+      refreshIndicatorBadges();
+    });
+  });
+
+  // Watch content nodes to compute exact numeric red counts
+  const countNodes = [
+    ['battles', 'battles'],
+    ['tf_battles', 'tf_battles'],
+    ['paper_tests', 'paper_tests'],
+    ['literature', 'literature'],
+    ['polls', 'polls'],
+    ['special_questions/plus_member', 'special_plus'],
+    ['special_questions/elder', 'special_elder'],
+    ['elder_fight_room', 'special_fight'],
+    ['practice_sets', 'practice_sets'],
+    ['your_choice_up_packs', 'choice_up_packs'],
+    ['shared_links', 'shared_links'],
+    ['knowledge_ground', 'knowledge_ground']
+  ];
+  countNodes.forEach(([path, cacheKey]) => {
+    onValue(ref(db, path), snap => {
+      _rawCache[cacheKey] = snap.exists() ? snap.val() : {};
       refreshIndicatorBadges();
     });
   });
@@ -1839,7 +2145,45 @@ function listenForGlobalIndicators() {
         refreshIndicatorBadges();
       });
       onValue(ref(db, 'your_choice_up_requests'), snap => {
-        _rawCache.up_requests = snap.exists() ? snap.val() : {};
+        const val = snap.exists() ? snap.val() : {};
+        if (notifWatcherInit.co_up_reqs) {
+          Object.entries(val).forEach(([rid, r]) => {
+            if (r && r.status === 'pending' && !_rawCache.up_requests?.[rid]) {
+              pushAppNotification({
+                icon: '🛒',
+                title: 'New Purchase Request!',
+                body: `${r.userName || r.serial} requested "${r.packTitle}"`,
+                action: { go: 'co_choice_up' },
+                uniqueKey: `co_up_req_${rid}`
+              });
+            }
+          });
+        }
+        _rawCache.up_requests = val;
+        notifWatcherInit.co_up_reqs = true;
+        refreshIndicatorBadges();
+      });
+      onValue(ref(db, 'users'), snap => {
+        const val = snap.exists() ? snap.val() : {};
+        if (notifWatcherInit.co_users_dup) {
+          Object.entries(val).forEach(([serial, u]) => {
+            if (!_rawCache.all_users?.[serial] && u && u.name) {
+              const newBase = transliterateToBaseName(u.name);
+              const matches = Object.values(_rawCache.all_users || {}).filter(ex => ex && ex.name && transliterateToBaseName(ex.name) === newBase);
+              if (matches.length > 0 && newBase.length >= 2) {
+                pushAppNotification({
+                  icon: '🚨',
+                  title: 'Similar / Repeated Name Alert!',
+                  body: `New "${u.name}" (${serial}) matches ${matches.map(m => m.name).slice(0, 2).join(', ')}`,
+                  action: { go: 'co_alerts' },
+                  uniqueKey: `dup_usr_${serial}`
+                });
+              }
+            }
+          });
+        }
+        _rawCache.all_users = val;
+        notifWatcherInit.co_users_dup = true;
         refreshIndicatorBadges();
       });
     }
@@ -1961,9 +2305,11 @@ window.login = async function(){
       vipSpinTokens: 0,
       practiceTickets: 0,
       practiceTicketExpiresAt: 0,
+      knowledgeTickets: 0,
+      knowledgeTicketExpiresAt: 0,
       lastAutoPracticePassAt: now,
       isVIP: false,
-      value: '',
+      value: getAutoValueForScore(0),
       createdAt: now,
       lastActive: now,
       isBlocked: false,
@@ -2032,6 +2378,8 @@ function executePendingDeepLink() {
   else if (go === 'literature') { showLiterature(); }
   else if (go === 'special') { showSpecialZone(); }
   else if (go === 'practice') { showPracticeGround(); }
+  else if (go === 'knowledge') { showKnowledgeGround(); }
+  else if (go === 'leaderboard') { showLeaderboard(); }
   else if (go === 'choice_up') { showYourChoiceUp(); }
   else if (go === 'vip_panel') { openVIPPanel(); }
   else if (go === 'lucky_spin') { openVIPLuckySpin(); }
@@ -2045,7 +2393,7 @@ function updateLiveHeaderUI() {
   if ($('hdrSerial')) $('hdrSerial').textContent = currentUser.serial;
   if ($('hdrScore')) $('hdrScore').textContent = `Score: ${currentUser.score || 0}`;
   if ($('hdrValue')) {
-    const valText = (currentUser.value || '').trim();
+    const valText = (currentUser.value || '').trim() || getAutoValueForScore(currentUser.score || 0);
     $('hdrValue').innerHTML = valText ? `✨ ${linkifyEsc(valText)}` : '';
     $('hdrValue').style.display = valText ? 'inline-block' : 'none';
   }
@@ -2080,6 +2428,11 @@ async function syncUserAndRender() {
     userSyncUnsub = onValue(ref(db, 'users/' + currentUser.serial), snap => {
       if(snap.exists()) {
         currentUser = snap.val();
+        if (!currentUser.value) {
+          const autoV = getAutoValueForScore(currentUser.score || 0);
+          currentUser.value = autoV;
+          update(ref(db, 'users/' + currentUser.serial), { value: autoV }).catch(()=>{});
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser));
         applySavedThemeAndBrightness();
         if (isUserVIP(currentUser)) {
@@ -2157,7 +2510,7 @@ function renderHome(){
 
   const isMuted = getMuteState();
   const tag = getUserTag(u);
-  const valText = (u.value || '').trim();
+  const valText = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
   const vipActive = isUserVIP(u);
 
   $('app').innerHTML = `
@@ -2201,9 +2554,8 @@ function renderHome(){
         </div>
       </div>
 
-      <div class="vip-switch-bar ${vipActive ? '' : 'locked'}" id="homeVipSwitch" onclick="openVIPPanel()" style="position:relative;">
-        <span class="new-label-tag" id="new_vip_panel">New</span>
-        <div class="indicator-dot green" id="dot_vip_panel" style="top:6px;right:6px;"></div>
+      <div class="vip-switch-bar ${vipActive ? '' : 'locked'}" id="homeVipSwitch" onclick="openVIPPanel()">
+        <span class="count-badge-red" id="badge_vip_panel" style="top:6px;right:6px;"></span>
         <div>
           <div style="font-size:15px;font-weight:bold;" id="homeVipSwitchTitle">${vipActive ? '👑 VIP Panel (Open)' : '👑 VIP Panel (Locked)'}</div>
           <div style="font-size:11px;opacity:0.92;margin-top:2px;" id="homeVipSwitchSub">${vipActive ? 'Tap to open VIP Task Board, Lucky Spin, VIP Chat & Tickets' : 'Exclusive for VIP and CO members only'}</div>
@@ -2225,47 +2577,46 @@ function renderHome(){
         <div class="nav-btn" onclick="showQuest()">
           <div class="icon">📚</div><div class="label">Quest</div>
         </div>
+        <div class="nav-btn" onclick="showLeaderboard()">
+          <div class="icon">🏆</div><div class="label">Leaderboard</div>
+        </div>
+        <div class="nav-btn" onclick="showKnowledgeGround()">
+          <span class="count-badge-red" id="badge_knowledge_ground"></span>
+          <div class="icon">🧠</div><div class="label">Knowledge Ground</div>
+        </div>
         <div class="nav-btn" onclick="showYourChoiceUp()">
-          <span class="new-label-tag" id="new_choice_up">New</span>
-          <div class="indicator-dot green" id="dot_choice_up"></div>
+          <span class="count-badge-red" id="badge_choice_up"></span>
           <div class="icon">🛒</div><div class="label">Your Choice Up</div>
         </div>
         <div class="nav-btn" onclick="showContact()">
-          <span class="new-label-tag" id="new_contact">New</span>
-          <div class="indicator-dot green" id="dot_contact"></div>
+          <span class="count-badge-red" id="badge_contact"></span>
           <div class="icon">👥</div><div class="label">Contact</div>
         </div>
         <div class="nav-btn" onclick="showBattle()">
-          <span class="new-label-tag" id="new_live_battles">New</span>
-          <div class="indicator-dot green" id="dot_live_battles"></div>
+          <span class="count-badge-red" id="badge_live_battles"></span>
           <div class="icon">⚔️</div><div class="label">Battle Arena</div>
         </div>
         <div class="nav-btn" onclick="showSpecialZone()">
-          <span class="new-label-tag" id="new_special_zone">New</span>
-          <div class="indicator-dot green" id="dot_special_zone"></div>
+          <span class="count-badge-red" id="badge_special_zone"></span>
           <div class="icon">✒️</div><div class="label">Special Zone</div>
         </div>
         <div class="nav-btn" onclick="showPollScreen()">
-          <span class="new-label-tag" id="new_polls">New</span>
-          <div class="indicator-dot green" id="dot_polls"></div>
+          <span class="count-badge-red" id="badge_polls"></span>
           <div class="icon">📊</div><div class="label">Poll</div>
         </div>
         <div class="nav-btn" onclick="showPracticeGround()">
-          <span class="new-label-tag" id="new_practice_ground">New</span>
-          <div class="indicator-dot green" id="dot_practice_ground"></div>
+          <span class="count-badge-red" id="badge_practice_ground"></span>
           <div class="icon">🏋️</div><div class="label">Practice Ground</div>
         </div>
         <div class="nav-btn" onclick="showLiterature()">
-          <span class="new-label-tag" id="new_literature">New</span>
-          <div class="indicator-dot green" id="dot_literature"></div>
+          <span class="count-badge-red" id="badge_literature"></span>
           <div class="icon">📖</div><div class="label">Literature</div>
         </div>
         <div class="nav-btn" onclick="showUserProfileScreen()">
           <div class="icon">👤</div><div class="label">Profile</div>
         </div>
         <div class="nav-btn" onclick="showLinksScreen()">
-          <span class="new-label-tag" id="new_links">New</span>
-          <div class="indicator-dot green" id="dot_links"></div>
+          <span class="count-badge-red" id="badge_links"></span>
           <div class="icon">🔗</div><div class="label">Links Portal</div>
         </div>
         <div class="nav-btn" onclick="showAppGuideline()">
@@ -2290,6 +2641,454 @@ function renderHome(){
   }, 60000));
 }
 window.renderHome = renderHome;
+
+// ==================== LEADERBOARD / SCORE COMPARISON + FRIEND REQUEST ====================
+window.showLeaderboard = async function() {
+  if(currentUser?.isBlocked) return renderBlockedScreen();
+  clearScreenListeners();
+  currentScreenName = "leaderboard";
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>🏆 Leaderboard</span>
+          <button class="link-inline-btn" onclick="shareDeepLink({go:'leaderboard'},'Leaderboard Link')">🔗 Link</button>
+        </div>
+      </header>
+      <div class="main-content">
+        <div class="card">
+          <input class="input" id="lbSearchInp" placeholder="Search player by name, rank or serial..." oninput="renderLeaderboardList()" style="margin-top:0;">
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button class="btn btn-sm" style="flex:1;" onclick="window._lbMode='score'; renderLeaderboardList()">🏆 Score Rank</button>
+            <button class="btn btn-sm btn-warning" style="flex:1;" onclick="window._lbMode='last10'; renderLeaderboardList()">🆕 Last 10 Joined</button>
+          </div>
+        </div>
+        <div id="lbMySummary"></div>
+        <div id="lbListArea">Loading Leaderboard...</div>
+      </div>
+    </div>
+  `;
+
+  window._lbMode = 'score';
+  window._lbCache = { users: {}, friends: {}, reqsAll: {} };
+
+  trackUnsub(onValue(ref(db, 'users'), snap => {
+    window._lbCache.users = snap.exists() ? snap.val() : {};
+    renderLeaderboardList();
+  }));
+  trackUnsub(onValue(ref(db, 'friends/' + currentUser.serial), snap => {
+    window._lbCache.friends = snap.exists() ? snap.val() : {};
+    renderLeaderboardList();
+  }));
+  trackUnsub(onValue(ref(db, 'requests'), snap => {
+    window._lbCache.reqsAll = snap.exists() ? snap.val() : {};
+    renderLeaderboardList();
+  }));
+};
+
+window.renderLeaderboardList = function() {
+  const area = $('lbListArea');
+  const sumEl = $('lbMySummary');
+  if (!area) return;
+
+  const q = ($('lbSearchInp')?.value || '').trim().toLowerCase();
+  const mode = window._lbMode || 'score';
+  const usersMap = window._lbCache?.users || {};
+  const myFriends = window._lbCache?.friends || {};
+  const reqsAll = window._lbCache?.reqsAll || {};
+  const me = currentUser.serial;
+
+  let list = Object.values(usersMap).filter(u => u && !u.isBlocked);
+  list.sort((a, b) => ((b.score || 0) - (a.score || 0)) || ((a.createdAt || 0) - (b.createdAt || 0)));
+
+  const myRankIdx = list.findIndex(u => u.serial === me);
+  if (sumEl && myRankIdx >= 0) {
+    const myU = list[myRankIdx];
+    const myVal = (myU.value || '').trim() || getAutoValueForScore(myU.score || 0);
+    sumEl.innerHTML = `
+      <div class="card lb-row-me">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <b>🟢 Your Position: #${myRankIdx + 1} / ${list.length}</b>
+            <div style="font-size:12px;margin-top:2px;">${esc(myU.name)} • Score: <b>${myU.score || 0}</b> • ✨ <b>${esc(myVal)}</b></div>
+          </div>
+          <span class="status-tag ${getTagClass(getUserTag(myU))}">${esc(getUserTag(myU))}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  let displayList = list.map((u, idx) => ({ ...u, rank: idx + 1 }));
+  if (mode === 'last10') {
+    displayList = [...displayList].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 10);
+  }
+
+  if (q) {
+    displayList = displayList.filter(u => {
+      const val = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
+      return (u.name || '').toLowerCase().includes(q)
+        || (u.serial || '').toLowerCase().includes(q)
+        || getUserTag(u).toLowerCase().includes(q)
+        || val.toLowerCase().includes(q);
+    });
+  }
+
+  if (!displayList.length) {
+    area.innerHTML = '<div class="card">No players found.</div>';
+    return;
+  }
+
+  area.innerHTML = displayList.map(u => {
+    const isMe = u.serial === me;
+    const tag = getUserTag(u);
+    const vip = isUserVIP(u);
+    const val = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
+    const medal = u.rank === 1 ? '🥇' : (u.rank === 2 ? '🥈' : (u.rank === 3 ? '🥉' : `#${u.rank}`));
+
+    let actionBtn = '';
+    if (!isMe) {
+      if (myFriends[u.serial]) {
+        actionBtn = `<span class="status-tag" style="background:var(--success);">✅ Friend</span>`;
+      } else if (reqsAll[me]?.[u.serial]) {
+        actionBtn = `<button class="btn btn-success btn-sm" onclick="acceptReq(${jsArg(u.serial)})">📥 Accept</button>`;
+      } else if (reqsAll[u.serial]?.[me]) {
+        actionBtn = `<span class="status-tag" style="background:var(--muted);">⏳ Sent</span>`;
+      } else {
+        actionBtn = `<button class="btn btn-sm" onclick="sendFriendReq(${jsArg(u.serial)})">➕ Add Friend</button>`;
+      }
+    } else {
+      actionBtn = `<span class="status-tag" style="background:#2e7d32;">YOU</span>`;
+    }
+
+    return `
+      <div class="card ${isMe ? 'lb-row-me' : ''}" style="margin-bottom:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <b style="font-size:15px;">${medal}</b>
+              <b style="font-size:14px;">${esc(u.name)}</b>
+              <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
+              ${vip ? '<span class="status-tag vip">VIP</span>' : ''}
+            </div>
+            <div style="font-size:12px;margin-top:4px;opacity:0.9;">
+              ⭐ Score: <b>${u.score || 0}</b> | ✨ <b>${esc(val)}</b> | <small>${esc(u.serial)}</small>
+            </div>
+            ${mode === 'last10' ? `<div style="font-size:10px;opacity:0.8;margin-top:2px;">Joined: ${fmtDate(u.createdAt)}</div>` : ''}
+          </div>
+          <div>${actionBtn}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+};
+
+// ==================== CO LAST 10 ACCOUNTS SCREEN ====================
+window.coLastTenAccounts = async function() {
+  clearScreenListeners();
+  currentScreenName = "co_last_ten";
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>🆕 Last 10 Created Accounts</span><span></span></div></header>
+      <div class="main-content" id="coLast10Area"><div class="card">Loading...</div></div>
+    </div>
+  `;
+
+  trackUnsub(onValue(ref(db, 'users'), snap => {
+    const area = $('coLast10Area');
+    if (!area) return;
+    if (!snap.exists()) { area.innerHTML = '<div class="card">No accounts found.</div>'; return; }
+    const list = Object.values(snap.val())
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 10);
+
+    area.innerHTML = list.map((u, idx) => {
+      const tag = getUserTag(u);
+      const val = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
+      return `
+        <div class="card" style="border-left:5px solid ${u.isBlocked ? 'var(--accent2)' : 'var(--accent)'};">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><b>#${idx + 1}. ${esc(u.name)}</b> <small class="copyable">(${esc(u.serial)})</small></div>
+            <div>
+              <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span>
+              ${isUserVIP(u) ? '<span class="status-tag vip">VIP</span>' : ''}
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin:6px 0;">
+            📅 Created: <b>${fmtDate(u.createdAt)}</b> | ⭐ Score: <b>${u.score || 0}</b> | ✨ ${esc(val)}
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <button class="btn btn-sm" onclick="openCOMemberDetailPage(${jsArg(u.serial)})">👤 Full Profile</button>
+            <button class="btn btn-sm btn-secondary" onclick="openCOReplyStream(${jsArg(u.serial)},${jsArg(u.name)})">💬 Message</button>
+            ${u.isBlocked ?
+              `<button class="btn btn-sm btn-success" onclick="toggleBlockUser(${jsArg(u.serial)},false)">Unblock</button>` :
+              `<button class="btn btn-sm btn-warning" onclick="toggleBlockUser(${jsArg(u.serial)},true)">Block</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
+  }));
+};
+
+// ==================== KNOWLEDGE GROUND (🧠) ====================
+window.activateKnowledgeGroundTicket = async function() {
+  const uRef = ref(db, 'users/' + currentUser.serial);
+  const uSnap = await get(uRef);
+  if (!uSnap.exists()) return;
+  const u = uSnap.val();
+  const tickets = u.knowledgeTickets || 0;
+  if (tickets < 1) {
+    playCustomSound('alert');
+    return toast('🧠 No Knowledge Ground Passes available!');
+  }
+  const mins = Math.max(1, parseInt(appConfig.knowledgeTicketMinutes ?? 60, 10) || 60);
+  const expiresAt = Date.now() + (mins * 60 * 1000);
+  await update(uRef, {
+    knowledgeTickets: tickets - 1,
+    knowledgeTicketExpiresAt: expiresAt
+  });
+  currentUser.knowledgeTickets = tickets - 1;
+  currentUser.knowledgeTicketExpiresAt = expiresAt;
+  playCustomSound('purchase');
+  toast(`🧠 Knowledge Pass activated! Unlocked for ${mins} minute(s).`);
+  showKnowledgeGround();
+};
+
+window.showKnowledgeGround = async function() {
+  if(currentUser?.isBlocked) return renderBlockedScreen();
+  clearScreenListeners();
+  currentScreenName = "knowledge_ground";
+  markSectionAsSeen('knowledge_ground');
+
+  const tag = getUserTag(currentUser);
+  const isFreeEntry = (tag === "Elder" || currentUser.isCO);
+  const canWrite = (tag === "Elder" || currentUser.isCO);
+  const ticketExpiresAt = currentUser.knowledgeTicketExpiresAt || 0;
+  const ticketActive = ticketExpiresAt > Date.now();
+  const ticketMinutes = Math.max(1, parseInt(appConfig.knowledgeTicketMinutes ?? 60, 10) || 60);
+
+  if (!isFreeEntry && !ticketActive) {
+    const tCount = currentUser.knowledgeTickets || 0;
+    $('app').innerHTML = `
+      <div class="screen active">
+        <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Knowledge Ground 🧠</span><button class="link-inline-btn" onclick="shareDeepLink({go:'knowledge'},'Knowledge Ground Link')">🔗 Link</button></div></header>
+        <div class="main-content">
+          <div class="card" style="background:linear-gradient(135deg,#4527a0,#00897b);color:#fff;text-align:center;padding:28px 18px;border:none;">
+            <div style="font-size:44px;margin-bottom:8px;">🧠</div>
+            <h2>Pass of Knowledge Ground</h2>
+            <p style="margin-top:8px;font-size:13px;opacity:0.95;line-height:1.6;">
+              নিয়ম: <b>Elder</b> ও <b>CO</b>-দের জন্য Knowledge Ground সম্পূর্ণ ফ্রি!<br>
+              Member ও Plus-Member-রা <b>🧠 Knowledge Ground Pass</b> ব্যবহার করে <b>${ticketMinutes} মিনিট</b> ফ্রিতে মডেল, HTML প্রজেক্ট ও নোট দেখতে পারবেন।
+            </p>
+            <div style="background:rgba(255,255,255,0.18);border-radius:10px;padding:12px;margin:14px 0;font-size:16px;font-weight:bold;">
+              Your Knowledge Passes: 🧠 ${tCount}
+            </div>
+            ${tCount > 0 ? `
+              <button class="btn btn-warning btn-lg" onclick="activateKnowledgeGroundTicket()">🧠 Use 1 Pass (Unlock ${ticketMinutes} Mins)</button>
+            ` : `
+              <p style="font-size:12px;background:rgba(0,0,0,0.2);padding:10px;border-radius:8px;">আপনার কাছে কোনো Knowledge Ground Pass নেই। <b>Lucky Spin হুইল</b>, <b>Quick Exchange</b> অথবা <b>CO</b>-এর কাছ থেকে পাস সংগ্রহ করুন।</p>
+            `}
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  $('app').innerHTML = `
+    <div class="screen active">
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>Knowledge Ground 🧠</span>
+          <div style="display:flex;gap:4px;">
+            ${canWrite ? `<button class="btn btn-sm btn-success" onclick="openAddKnowledgeModal()">➕ Add Model / Write</button>` : ''}
+            <button class="link-inline-btn" onclick="shareDeepLink({go:'knowledge'},'Knowledge Ground Link')">🔗</button>
+          </div>
+        </div>
+      </header>
+      <div class="main-content">
+        ${isFreeEntry ? `
+          <div class="card" style="background:#ede7f6;color:#4527a0;border-left:5px solid #5e35b1;padding:10px 14px;font-size:12px;font-weight:bold;">
+            👑 Free Unlimited Access (${esc(tag)}) ${canWrite ? '• ✍️ You can write & upload HTML/File models here!' : ''}
+          </div>
+        ` : `
+          <div class="card" style="background:#fff3e0;color:#e65100;border-left:5px solid var(--warning);padding:10px 14px;font-size:13px;font-weight:bold;">
+            🧠 Knowledge Pass Active — Time Left: <span id="kgTicketClock">${formatHMS(ticketExpiresAt - Date.now())}</span>
+          </div>
+        `}
+        <div id="kgItemsList">Loading Models & Articles...</div>
+      </div>
+    </div>
+  `;
+
+  if (!isFreeEntry && ticketActive) {
+    trackInterval(setInterval(() => {
+      const remT = (currentUser?.knowledgeTicketExpiresAt || 0) - Date.now();
+      if ($('kgTicketClock')) $('kgTicketClock').textContent = formatHMS(remT);
+      if (remT <= 0) {
+        toast('⏳ Your Knowledge Ground Pass time has expired!');
+        showKnowledgeGround();
+      }
+    }, 1000));
+  }
+
+  window._kgItemsCache = {};
+  trackUnsub(onValue(ref(db, 'knowledge_ground'), snap => {
+    const area = $('kgItemsList');
+    if (!area) return;
+    if (!snap.exists()) {
+      area.innerHTML = '<div class="card">No models or articles published in Knowledge Ground yet.</div>';
+      return;
+    }
+    window._kgItemsCache = snap.val();
+    let html = '';
+    const displayedIds = [];
+    Object.entries(snap.val()).reverse().forEach(([kid, k]) => {
+      displayedIds.push(kid);
+      const unseen = isItemUnseen('knowledge_ground', kid, k.createdAt);
+      const canDel = currentUser.isCO || (k.authorSerial === currentUser.serial);
+      const hasHtml = Boolean(k.htmlContent && k.htmlContent.trim());
+      const hasFile = Boolean(k.fileDataUrl);
+
+      let mediaPreview = '';
+      if (hasHtml) {
+        mediaPreview += `
+          <div style="margin-top:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <small style="color:var(--accent);font-weight:bold;">🌐 Interactive HTML Model</small>
+              <button class="btn btn-sm" onclick="openKnowledgeFullscreen(${jsArg(kid)})">🔍 Fullscreen View</button>
+            </div>
+            <iframe class="kg-iframe-box" sandbox="allow-scripts" srcdoc="${esc(k.htmlContent)}"></iframe>
+          </div>
+        `;
+      }
+      if (hasFile) {
+        const fType = (k.fileType || '').toLowerCase();
+        const fName = k.fileName || 'attachment';
+        if (fType.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(fName)) {
+          mediaPreview += `<div style="margin-top:8px;text-align:center;"><img src="${esc(k.fileDataUrl)}" style="max-width:100%;max-height:300px;border-radius:8px;border:1px solid var(--border);"></div>`;
+        } else if (fType === 'application/pdf' || /\.pdf$/i.test(fName)) {
+          mediaPreview += `<div style="margin-top:8px;"><iframe src="${esc(k.fileDataUrl)}" style="width:100%;height:280px;border:1px solid var(--border);border-radius:8px;"></iframe></div>`;
+        }
+        mediaPreview += `<div style="margin-top:8px;"><a href="${esc(k.fileDataUrl)}" download="${esc(fName)}" class="btn btn-sm btn-warning" style="display:inline-block;text-decoration:none;">⬇️ Download: ${esc(fName)}</a></div>`;
+      }
+
+      html += `
+        <div class="card" style="border-left:5px solid #5e35b1;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <h3 class="preline">${unseen ? '<span class="inline-red-badge">1</span>' : ''}🧠 ${linkifyEsc(k.title)}</h3>
+              <small style="color:var(--muted);">By: <b>${esc(k.authorName || 'Elder')}</b> (${esc(k.authorTag || 'Elder')}) • ${fmtDate(k.createdAt)}</small>
+            </div>
+            ${canDel ? `<button class="btn btn-danger btn-sm" onclick="deleteItemLive(${jsArg('knowledge_ground/' + kid)},'Knowledge Item')">Delete</button>` : ''}
+          </div>
+          ${k.text ? `<div class="preline allow-copy" style="margin-top:10px;line-height:1.6;font-size:13px;">${linkifyEsc(k.text)}</div>` : ''}
+          ${mediaPreview}
+        </div>
+      `;
+    });
+    area.innerHTML = html;
+    markCategoryItemsSeenBatch('knowledge_ground', displayedIds);
+  }));
+};
+
+window.openKnowledgeFullscreen = function(kid) {
+  const item = window._kgItemsCache?.[kid];
+  if (!item || !item.htmlContent) return;
+  const w = window.open('', '_blank');
+  if (w) {
+    w.document.open();
+    w.document.write(item.htmlContent);
+    w.document.close();
+  } else {
+    showModal(`
+      <h3>🌐 ${esc(item.title)}</h3>
+      <iframe style="width:100%;height:65vh;border:1px solid var(--border);border-radius:8px;background:#fff;margin-top:8px;" sandbox="allow-scripts" srcdoc="${esc(item.htmlContent)}"></iframe>
+      <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+    `);
+  }
+};
+
+window.openAddKnowledgeModal = function() {
+  const tag = getUserTag(currentUser);
+  if (tag !== 'Elder' && !currentUser.isCO) return toast('Only Elders & COs can post here!');
+  window._kgUploadState = { htmlContent: '', fileDataUrl: '', fileName: '', fileType: '' };
+  showModal(`
+    <h3>🧠 Add Model / HTML / Text</h3>
+    <input class="input" id="kgTitleInp" placeholder="Title (e.g., Solar System 3D Model)">
+    <textarea class="input" id="kgTextInp" rows="4" placeholder="Write text / explanation (*bold* / _italic_ supported)..."></textarea>
+    <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">🌐 Paste HTML Model Code (Optional):</label>
+    <textarea class="input" id="kgHtmlInp" rows="4" style="font-family:monospace;font-size:12px;" placeholder="<html>...</html> or interactive CSS/SVG/JS code"></textarea>
+    <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">📁 Or Upload HTML / Image / SVG / PDF / Any File:</label>
+    <input type="file" class="input" id="kgFileInp" onchange="handleKnowledgeFileSelect(this)">
+    <div id="kgFilePreviewStatus" style="font-size:11px;color:var(--success);margin-top:4px;"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="btn btn-success" style="margin:0;" onclick="publishKnowledgeItem()">Publish</button>
+      <button class="btn btn-secondary" style="margin:0;" onclick="closeModal()">Cancel</button>
+    </div>
+  `);
+};
+
+window.handleKnowledgeFileSelect = function(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 4 * 1024 * 1024) {
+    playCustomSound('alert');
+    return toast('File size must be under 4 MB!');
+  }
+  const fName = file.name || 'file';
+  const fType = file.type || '';
+  if (/\.html?$/i.test(fName) || fType === 'text/html') {
+    const txtReader = new FileReader();
+    txtReader.onload = (e) => {
+      window._kgUploadState.htmlContent = e.target.result || '';
+      if ($('kgHtmlInp')) $('kgHtmlInp').value = window._kgUploadState.htmlContent;
+      if ($('kgFilePreviewStatus')) $('kgFilePreviewStatus').textContent = `✅ HTML file loaded: ${fName}`;
+    };
+    txtReader.readAsText(file);
+  } else {
+    const dataReader = new FileReader();
+    dataReader.onload = (e) => {
+      window._kgUploadState.fileDataUrl = e.target.result || '';
+      window._kgUploadState.fileName = fName;
+      window._kgUploadState.fileType = fType;
+      if ($('kgFilePreviewStatus')) $('kgFilePreviewStatus').textContent = `✅ File ready: ${fName} (${Math.round(file.size/1024)} KB)`;
+    };
+    dataReader.readAsDataURL(file);
+  }
+};
+
+window.publishKnowledgeItem = async function() {
+  const title = ($('kgTitleInp')?.value || '').trim();
+  const text = ($('kgTextInp')?.value || '').trim();
+  const htmlContent = ($('kgHtmlInp')?.value || '').trim() || window._kgUploadState?.htmlContent || '';
+  const fileDataUrl = window._kgUploadState?.fileDataUrl || '';
+  const fileName = window._kgUploadState?.fileName || '';
+  const fileType = window._kgUploadState?.fileType || '';
+
+  if (!title) return toast('Title is required!');
+  if (!text && !htmlContent && !fileDataUrl) return toast('Add text, HTML code, or a file!');
+
+  const nowTs = Date.now();
+  await push(ref(db, 'knowledge_ground'), {
+    title,
+    text,
+    htmlContent,
+    fileDataUrl,
+    fileName,
+    fileType,
+    authorSerial: currentUser.serial,
+    authorName: currentUser.name,
+    authorTag: getUserTag(currentUser),
+    createdAt: nowTs
+  });
+  await set(ref(db, 'indicators/knowledge_ground'), { timestamp: nowTs });
+  closeModal();
+  playCustomSound('purchase');
+  toast('🧠 Published to Knowledge Ground!');
+};
 
 // ==================== QUICK EXCHANGE WINDOW (YC CURRENCY) ====================
 window._qeTab = 'sell';
@@ -2335,6 +3134,7 @@ function renderQuickExchangeBody() {
         <div>🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></div>
         <div>🎡 Spin Tokens: <b>${u.vipSpinTokens || 0}</b></div>
         <div>🎟️ Practice Pass: <b>${u.practiceTickets || 0}</b></div>
+        <div>🧠 Knowledge Pass: <b>${u.knowledgeTickets || 0}</b></div>
       </div>
     </div>
   `;
@@ -2346,7 +3146,7 @@ function renderQuickExchangeBody() {
     </div>
   `;
 
-  const itemKeys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets'];
+  const itemKeys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets', 'knowledgeTickets'];
   let rowsHtml = '';
 
   if (tab === 'sell') {
@@ -2430,10 +3230,12 @@ window.executeQuickExchange = async function(mode, itemKey, rawMul) {
       playCustomSound('alert');
       return toast(`Insufficient ${rule.label}! Need ${needItem}, you have ${curItem}.`);
     }
+    const nextItemVal = curItem - needItem;
     const patch = {
-      [field]: curItem - needItem,
+      [field]: nextItemVal,
       ycCurrency: curYC + gainYC
     };
+    if (field === 'score') patch.value = getAutoValueForScore(nextItemVal);
     await update(uRef, patch);
     if (field === 'magicCoins') await recordVIPTaskEvents(currentUser.serial, { use_magic_coin: 1 });
     playCustomSound('purchase');
@@ -2445,10 +3247,12 @@ window.executeQuickExchange = async function(mode, itemKey, rawMul) {
       playCustomSound('alert');
       return toast(`Insufficient YC! Need ${needYC} YC, you have ${curYC} YC.`);
     }
+    const nextItemVal = curItem + gainItem;
     const patch = {
       ycCurrency: curYC - needYC,
-      [field]: curItem + gainItem
+      [field]: nextItemVal
     };
+    if (field === 'score') patch.value = getAutoValueForScore(nextItemVal);
     if (field === 'magicCoins') patch.magicCoinsUpdatedAt = Date.now();
     await update(uRef, patch);
     playCustomSound('level_up');
@@ -2456,7 +3260,7 @@ window.executeQuickExchange = async function(mode, itemKey, rawMul) {
   }
 };
 
-// ==================== APP GUIDELINE (FULLY COPYABLE + UPDATED) ====================
+// ==================== APP GUIDELINE (ALL OLD + NEW SECTIONS PRESERVED) ====================
 window.copyGuidelineText = function(elementId = null, label = "Guideline") {
   const target = elementId ? $(elementId) : $('guidelineCopyRoot');
   if (!target) return toast('Nothing to copy!');
@@ -2501,15 +3305,15 @@ window.showAppGuideline = function() {
         </div>
 
         <div class="card guide-section" id="gSec_2">
-          <div style="display:flex;justify-content:space-between;align-items:center;"><h4>২. ডিসপ্লে, সাউন্ড ও গ্রিন ডট (Green Dot) নোটিফিকেশন</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_2','Section 2')">📋</button></div>
-          <p>• Battle Arena, Contact, Poll, Special Zone, Practice Ground, Literature, Your Choice Up, Links Portal ও VIP Panel-এ নতুন কনটেন্ট বা মেসেজ এলে <b>গ্লোয়িং গ্রিন ডট (🟢)</b> দেখাবে।<br>
-          • প্লেয়ার একবার সেই সেকশন বা চ্যাটটি দেখে নিলেই সেখানকার গ্রিন ডট অটোমেটিক বন্ধ হয়ে যাবে!</p>
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4>২. ডিসপ্লে, সাউন্ড ও নোটিফিকেশন ব্যাজ</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_2','Section 2')">📋</button></div>
+          <p>• Battle Arena, Contact, Poll, Special Zone, Practice Ground, Knowledge Ground, Literature, Your Choice Up, Links Portal ও VIP Panel-এ নতুন কনটেন্ট বা মেসেজ এলে <b>লাল সংখ্যা ব্যাজ (🔴 1, 2, 3...)</b> দেখাবে।<br>
+          • প্লেয়ার একবার সেই সেকশন বা চ্যাটটি দেখে নিলেই সেখানকার ব্যাজ অটোমেটিক বন্ধ হয়ে যাবে!</p>
         </div>
 
         <div class="card guide-section" id="gSec_3" style="border-left-color:#00897b;">
           <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#00897b;">৩. Plus-Member ও Elder-দের বিশেষ সুবিধাসমূহ</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_3','Section 3')">📋</button></div>
           <p><b>🟢 Plus-Member:</b> নামের পাশে ব্যাজ, <b>Practice Ground</b>-এ আনলিমিটেড ফ্রি প্রবেশাধিকার এবং Special Zone-এর Plus-Member প্রশ্নে অংশগ্রহণ।<br>
-          <b>🟣 Elder:</b> উচ্চতর ব্যাজ, <b>Practice Ground</b>-এ আনলিমিটেড ফ্রি প্রবেশাধিকার, Special Zone-এর Elder বিভাগ ও এক্সক্লুসিভ <b>Elder Fight Room</b>।</p>
+          <b>🟣 Elder:</b> উচ্চতর ব্যাজ, <b>Practice Ground</b> ও <b>Knowledge Ground</b>-এ আনলিমিটেড ফ্রি প্রবেশাধিকার, Knowledge Ground-এ HTML মডেল/লেখা পোস্ট করার ক্ষমতা, Special Zone-এর Elder বিভাগ ও এক্সক্লুসিভ <b>Elder Fight Room</b>।</p>
         </div>
 
         <div class="card guide-section" id="gSec_4">
@@ -2527,7 +3331,7 @@ window.showAppGuideline = function() {
           <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--vip);">৬. 👑 VIP Panel, ১৪ ধরনের টাস্ক, ৩ বার টাস্ক পরিবর্তন ও 🎡 Lucky Spin</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_6','Section 6')">📋</button></div>
           <p>• VIP Panel-এ প্রতিদিন সর্বোচ্চ ৩টি টাস্ক দেখাবে। এতে Score/Coins সংগ্রহ ছাড়াও MQT জয়েন, Practice Ground, Mega Battle, যেকোনো Battle, সঠিক উত্তর দেওয়া, VIP Spin, Reward Claim, VIP Ticket ব্যবহার/ট্রান্সফার, VIP Task পূরণ, Special Battle ও Magic Coin ব্যবহার করার মতো নানা টাস্ক থাকে।<br>
           • <b>প্রতিদিন ৩ বার পরিবর্তন:</b> প্লেয়ার চাইলে কোনো টাস্ক পূরণ না করেই প্রতিদিন সর্বোচ্চ <b>৩ বার</b> সেটি পরিবর্তন (Change Task) করে নতুন টাস্ক নিতে পারবেন!<br>
-          • <b>🎡 Lucky Spin:</b> Spin Token দিয়ে চাকা ঘুরিয়ে Score, Magic Coins, VIP Ticket, Spin Token, 🎟️ Practice Ground Ticket অথবা ১১তম জ্যাকপটে সবগুলো পুরস্কার একসাথে জেতা যায়!</p>
+          • <b>🎡 Lucky Spin:</b> Spin Token দিয়ে চাকা ঘুরিয়ে Score, Magic Coins, VIP Ticket, Spin Token, 🎟️ Practice Ground Pass, 🧠 Knowledge Ground Pass অথবা ১১তম জ্যাকপটে সবগুলো পুরস্কার একসাথে জেতা যায়!</p>
        </div>
        
        <div class="card guide-section" id="gSec_7">
@@ -2585,13 +3389,13 @@ window.showAppGuideline = function() {
 
         <div class="card guide-section" id="gSec_14">
           <div style="display:flex;justify-content:space-between;align-items:center;"><h4>১৪. 🔗 শেয়ারযোগ্য ডিপ লিঙ্ক ও প্রোফাইল রিকভারি</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_14','Section 14')">📋</button></div>
-          <p>• Quest, Battle, Poll, Literature, Practice Ground, VIP Panel, Lucky Spin, Quick Exchange এবং Guideline-এর ওপরের <b>🔗 Share / Link</b> বাটনে চাপলে সরাসরি ওই সেকশন বা নির্দিষ্ট প্রশ্নের লিঙ্ক কপি হয়ে যায়।<br>
+          <p>• Quest, Battle, Poll, Literature, Practice Ground, Knowledge Ground, Leaderboard, VIP Panel, Lucky Spin, Quick Exchange এবং Guideline-এর ওপরের <b>🔗 Share / Link</b> বাটনে চাপলে সরাসরি ওই সেকশন বা নির্দিষ্ট প্রশ্নের লিঙ্ক কপি হয়ে যায়।<br>
           • <b>Profile</b> থেকে <i>Copy Profile Recovery Link</i> কপি করে নিরাপদ স্থানে রাখলে ভবিষ্যতে ওই লিঙ্কে ক্লিক করেই এক ক্লিকে অ্যাকাউন্ট রিকভার করা যায়।</p>
         </div>
 
         <div class="card guide-section" id="gSec_15" style="border-left-color:var(--accent2);">
           <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--accent2);">১৫. 🌓 ডিসপ্লে, অটো-সাউন্ড ও নিরাপত্তা নিয়ম</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_15','Section 15')">📋</button></div>
-          <p>• হোম স্ক্রিনের কন্ট্রোল থেকে <b>Dark Mode</b>, <b>Brightness</b> স্লাইডার, চোখের সুরক্ষায় <b>Blue-cut</b> ফিল্টার এবং ১০ ধরনের ইভেন্ট সাউন্ড (সঠিক উত্তর, ভুল উত্তর, জয়, কেনাকাটা, মেসেজ, ভোট, কাউন্টডাউন টিক, লেভেল-আপ, হুইল ও অ্যালার্ট) চালু বা <b>Mute</b> করা যায়।<br>
+          <p>• হোম স্ক্রিনের কন্ট্রোল থেকে <b>Dark Mode</b>, <b>Brightness</b> স্লাইডার, চোখের সুরক্ষায় <b>Blue-cut</b> ফিল্টার এবং ১০ ধরনের ইভেন্ট সাউন্ড চালু বা <b>Mute</b> করা যায়।<br>
           • <b>ট্যাব লক ও ব্লক নীতি:</b> একই সময়ে অন্য ব্রাউজার ট্যাবে লগইন করলে নিরাপত্তা স্বার্থে আগের ট্যাবটি লক হয়ে যাবে। অ্যাপের নিয়ম ভঙ্গ করলে CO সাময়িকভাবে অ্যাকাউন্ট ব্লক করতে পারেন (ব্লক অবস্থায় স্কোর অপরিবর্তিত থাকে)।</p>
         </div>
 
@@ -2610,23 +3414,52 @@ window.showAppGuideline = function() {
         </div>
 
         <div class="card guide-section" id="gSec_18" style="border-left-color:var(--yc);">
-          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--yc);">১৮. ⚡ Quick Exchange ও ${ycCoinBadge()} YC কয়েন (নতুন)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_18','Section 18')">📋</button></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--yc);">১৮. ⚡ Quick Exchange ও ${ycCoinBadge()} YC কয়েন</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_18','Section 18')">📋</button></div>
           <p>• হোম স্ক্রিনের সরু <b>⚡ Quick Exchange</b> বাটন থেকে নতুন এক্সচেঞ্জ উইন্ডোতে প্রবেশ করা যায়।<br>
-          • <b>💱 Sell to YC:</b> আপনার কাছে থাকা <b>Score, Magic Coins, VIP Tickets, Spin Tokens এবং Practice Ground Pass</b> বিক্রি করে ${ycCoinBadge()} <b>YC কয়েন</b> অর্জন করতে পারবেন।<br>
-          • <b>🛍️ Buy with YC:</b> অর্জিত ${ycCoinBadge()} <b>YC কয়েন</b> ব্যবহার করে প্রয়োজন অনুযায়ী Score, Magic Coins, VIP Tickets, Spin Tokens বা Practice Ground Pass কিনে নিতে পারবেন।<br>
+          • <b>💱 Sell to YC:</b> আপনার কাছে থাকা <b>Score, Magic Coins, VIP Tickets, Spin Tokens, Practice Pass ও Knowledge Pass</b> বিক্রি করে ${ycCoinBadge()} <b>YC কয়েন</b> অর্জন করতে পারবেন।<br>
+          • <b>🛍️ Buy with YC:</b> অর্জিত ${ycCoinBadge()} <b>YC কয়েন</b> ব্যবহার করে প্রয়োজন অনুযায়ী Score, Magic Coins, VIP Tickets, Spin Tokens, Practice Pass বা Knowledge Pass কিনে নিতে পারবেন।<br>
           • প্রতিটি আইটেমের বিনিময় হার (Rate) CO প্যানেল থেকে নির্ধারণ ও পরিবর্তন করা হয়।</p>
         </div>
 
         <div class="card guide-section" id="gSec_19" style="border-left-color:var(--success);">
-          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--success);">১৯. 🔄 ৪৮ ঘণ্টা পরপর স্বয়ংক্রিয় Practice Ground Pass (নতুন)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_19','Section 19')">📋</button></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--success);">১৯. 🔄 ৪৮ ঘণ্টা পরপর স্বয়ংক্রিয় Practice Ground Pass</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_19','Section 19')">📋</button></div>
           <p>• প্রতি <b>৪৮ ঘণ্টা</b> (CO কর্তৃক নির্ধারিত সময়সীমা) পরপর প্রত্যেক প্লেয়ার স্বয়ংক্রিয়ভাবে <b>১টি করে 🎟️ Practice Ground Pass</b> ফ্রি পাবেন।<br>
           • Practice Ground পেজে আপনার পরবর্তী ফ্রি পাস পাওয়ার কাউন্টডাউন সময় দেখাবে।</p>
         </div>
 
         <div class="card guide-section" id="gSec_20" style="border-left-color:#4caf50;">
-          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#2e7d32;">২০. 🔔 ফোনের মতো ইন-অ্যাপ নোটিফিকেশন বক্স (নতুন)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_20','Section 20')">📋</button></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#2e7d32;">২০. 🔔 ইন-অ্যাপ নোটিফিকেশন বক্স</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_20','Section 20')">📋</button></div>
           <p>• অ্যাপে কোনো নতুন Quest, Battle, Poll, Notice, Chat, Friend Request বা ফ্রি পাস আসলে ওপরের স্ক্রিনে ছোট্ট পপ-আপ ব্যানার আসবে এবং ওপরের <b>🔔 বেল আইকনে</b> জমা হবে।<br>
           • 🔔 আইকনে চাপ দিয়ে সব নোটিফিকেশন দেখতে এবং সরাসরি সেই সেকশনে যেতে পারবেন।</p>
+        </div>
+
+        <div class="card guide-section" id="gSec_21" style="border-left-color:#00897b;">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#00695c;">২১. ✨ অটোমেটিক স্কোর ভ্যালু সিস্টেম (৫০টি ধাপ)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_21','Section 21')">📋</button></div>
+          <p>• আপনার স্কোর বাড়লে বা কমলে নামের পাশের <b>Value (✨)</b> স্বয়ংক্রিয়ভাবে আপডেট হয়ে যাবে (এছাড়া CO প্রয়োজনে ম্যানুয়ালিও ভ্যালু সেট করতে পারবেন):<br>
+          ১. <b>Beginner</b> (0–100: D, C, A, B, E) • ২. <b>Runner</b> (100–350) • ৩. <b>Flyer</b> (350–850) • ৪. <b>High Flyer</b> (850–2,100) • ৫. <b>Tide</b> (2,100–4,500) • ৬. <b>Proper</b> (4,500–9,500) • ৭. <b>Fighter</b> (9,500–17,000) • ৮. <b>Commander</b> (17,000–37,000) • ৯. <b>Master</b> (37,000–85,000) • ১০. <b>Professor</b> (85,000–1,60,000+)।</p>
+        </div>
+
+        <div class="card guide-section" id="gSec_22" style="border-left-color:var(--accent2);">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:var(--accent2);">২২. 🔴 লাল সংখ্যা ব্যাজ নোটিফিকেশন (Red Number Badges)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_22','Section 22')">📋</button></div>
+          <p>• সবুজ আলোর বদলে এখন প্রতিটি সেকশন, সাব-বাটন, ফ্রেন্ড চ্যাট এবং গ্রুপ চ্যাটের কোণায় <b>লাল রঙের গোল ব্যাজে সংখ্যা (১, ২, ৩...)</b> দেখাবে—যাতে কয়টি নতুন আইটেম বা না-পড়া মেসেজ রয়েছে তা সরাসরি বোঝা যায়।</p>
+        </div>
+
+        <div class="card guide-section" id="gSec_23" style="border-left-color:#2e7d32;">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#2e7d32;">২৩. 🏆 Leaderboard (প্লেয়ার স্কোর কম্পেয়ার ও ফ্রেন্ড রিকোয়েস্ট)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_23','Section 23')">📋</button></div>
+          <p>• হোম পেজের <b>🏆 Leaderboard</b> বাটনে চাপ দিলে সকল প্লেয়ারের স্কোর অনুযায়ী র‍্যাংকিং দেখা যাবে।<br>
+          • এখানে প্রতিটি প্লেয়ারের অবস্থান (<b>Member / Plus-Member / Elder / CO</b>), <b>VIP</b> স্ট্যাটাস ও ভ্যালু দেখা যাবে। আপনার নিজের অ্যাকাউন্ট সবসময় <b>সবুজ রঙে</b> হাইলাইট করা থাকবে এবং এখান থেকেই সরাসরি <b>Add Friend</b> রিকোয়েস্ট পাঠানো যাবে।</p>
+        </div>
+
+        <div class="card guide-section" id="gSec_24" style="border-left-color:#5e35b1;">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#5e35b1;">২৪. 🧠 Knowledge Ground (HTML মডেল, ফাইল ও টেক্সট রুম)</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_24','Section 24')">📋</button></div>
+          <p>• হোম পেজের <b>🧠 Knowledge Ground</b> রুমে বিভিন্ন ইন্টারঅ্যাক্টিভ HTML মডেল, ছবি/ফাইল মডেল এবং টেক্সট ব্যাখ্যা দেখা যায়।<br>
+          • <b>Elder</b> ও <b>CO</b>-দের জন্য প্রবেশাধিকার সম্পূর্ণ ফ্রি এবং Elder-রা এখানে নতুন মডেল, HTML কোড/ফাইল ও টেক্সট লিখতে পারবেন।<br>
+          • সাধারণ Member ও Plus-Member-রা <b>🧠 Knowledge Ground Pass</b> (যা Lucky Spin হুইল, Quick Exchange বা CO থেকে পাওয়া যায়) ব্যবহার করে নির্ধারিত সময়ের জন্য প্রবেশ করতে পারবেন।</p>
+        </div>
+
+        <div class="card guide-section" id="gSec_25" style="border-left-color:var(--warning);">
+          <div style="display:flex;justify-content:space-between;align-items:center;"><h4 style="color:#e65100;">২৫. 👑 CO বেল, ডুপ্লিকেট নাম ডিটেক্টর ও লাস্ট ১০ অ্যাকাউন্ট</h4><button class="link-inline-btn" onclick="copyGuidelineText('gSec_25','Section 25')">📋</button></div>
+          <p>• CO Panel-এর ওপরের নোটিফিকেশন বেলে কেউ কিছু ক্রয় করার রিকোয়েস্ট পাঠালে এবং একই বা অনুরূপ নামে (যেমন: <code>raj</code>, <code>raj 1</code>, <code>raj 2</code>, <code>রাজ</code>) একাধিক অ্যাকাউন্ট তৈরি হলে CO-কে নোটিফাই করা হয়। এছাড়াও <b>Last 10 Accounts</b> বাটনে শেষ তৈরি ১০টি অ্যাকাউন্ট এবং <b>Manage Members</b>-এ মোট সদস্য সংখ্যা দেখা যায়।</p>
         </div>
       </div>
     </div>
@@ -2732,18 +3565,18 @@ window.openVIPPanel = async function() {
                 🎫 VIP Tickets: <b id="vipTicketHdrVal">${currentUser.vipTickets || 0}</b> |
                 🎡 Spin: <b id="vipSpinHdrVal">${currentUser.vipSpinTokens || 0}</b> |
                 🪙 Coins: <b id="vipCoinHdrVal">${currentUser.magicCoins || 0}</b> |
-                🎟️ Prac. Ticket: <b id="vipPracTicketHdrVal">${currentUser.practiceTickets || 0}</b>
+                🎟️ Prac. Pass: <b id="vipPracTicketHdrVal">${currentUser.practiceTickets || 0}</b>
               </div>
             </div>
             <span class="status-tag" style="background:rgba(255,255,255,0.22);">VIP ACTIVE</span>
           </div>
           <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
             <button class="btn btn-sm" style="background:#fff;color:#6a1b9a;font-weight:bold;flex:1;" onclick="openVIPChat()">
-              <span class="green-dot-inline" id="dot_inner_vip_chat" style="display:none;"></span>💬 VIP Chat Room
+              <span class="inline-red-badge" id="badge_inner_vip_chat" style="display:none;"></span>💬 VIP Chat Room
             </button>
             <button class="btn btn-sm" style="background:#ffb300;color:#1a1a1a;font-weight:bold;flex:1;" onclick="openVIPTicketModal()">🎫 VIP Ticket</button>
             <button class="btn btn-sm" style="background:#ff4081;color:#fff;font-weight:bold;flex:1;" onclick="openVIPLuckySpin()">
-              <span class="green-dot-inline" id="dot_inner_vip_spin" style="display:none;"></span>🎡 Lucky Spin (<span id="vipSpinBtnCount">${currentUser.vipSpinTokens || 0}</span>)
+              <span class="inline-red-badge" id="badge_inner_vip_spin" style="display:none;"></span>🎡 Lucky Spin (<span id="vipSpinBtnCount">${currentUser.vipSpinTokens || 0}</span>)
             </button>
           </div>
         </div>
@@ -3072,7 +3905,8 @@ function getSpinTypeLabel(type, amt) {
   if (type === 'magic_coins') return `+${amt} Coins`;
   if (type === 'vip_ticket') return `+${amt} VIP Ticket`;
   if (type === 'spin_token') return `+${amt} Spin Token`;
-  if (type === 'practice_ticket') return `+${amt} Practice Ticket`;
+  if (type === 'practice_ticket') return `+${amt} Practice Pass`;
+  if (type === 'knowledge_ticket') return `+${amt} Knowledge Pass`;
   return 'Special Gift';
 }
 
@@ -3162,7 +3996,7 @@ window.spinVIPWheel = async function() {
     try {
       const freshSnap = await get(uRef);
       const freshU = freshSnap.val() || {};
-      let addScore = 0, addCoins = 0, addTickets = 0, addSpinTokens = 0, addPracticeTickets = 0;
+      let addScore = 0, addCoins = 0, addTickets = 0, addSpinTokens = 0, addPracticeTickets = 0, addKnowledgeTickets = 0;
       let wonList = [];
       const applyPrize = (p) => {
         const amt = parseInt(p.amount) || 0;
@@ -3171,6 +4005,7 @@ window.spinVIPWheel = async function() {
         else if (p.type === 'vip_ticket') addTickets += amt;
         else if (p.type === 'spin_token') addSpinTokens += amt;
         else if (p.type === 'practice_ticket') addPracticeTickets += amt;
+        else if (p.type === 'knowledge_ticket') addKnowledgeTickets += amt;
         wonList.push(p.label);
       };
 
@@ -3185,7 +4020,11 @@ window.spinVIPWheel = async function() {
       }
 
       const patch = {};
-      if (addScore) patch.score = (freshU.score || 0) + addScore;
+      if (addScore) {
+        const nextScore = applyScoreFloor((freshU.score || 0) + addScore);
+        patch.score = nextScore;
+        patch.value = getAutoValueForScore(nextScore);
+      }
       if (addCoins) {
         patch.magicCoins = (freshU.magicCoins || 0) + addCoins;
         patch.magicCoinsUpdatedAt = Date.now();
@@ -3196,6 +4035,7 @@ window.spinVIPWheel = async function() {
         patch.seenLuckySpinTokens = patch.vipSpinTokens;
       }
       if (addPracticeTickets) patch.practiceTickets = (freshU.practiceTickets || 0) + addPracticeTickets;
+      if (addKnowledgeTickets) patch.knowledgeTickets = (freshU.knowledgeTickets || 0) + addKnowledgeTickets;
       if (Object.keys(patch).length) await update(uRef, patch);
 
       await recordVIPTaskEvents(currentUser.serial, { claim_rewards: 1 });
@@ -3410,7 +4250,7 @@ window.showYourChoiceUp = async function() {
       html += `
         <div class="card" style="border-left:5px solid ${isMrp ? 'var(--accent)' : '#ff8f00'};">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-            <h3>${unseen ? '<span class="green-dot-inline"></span>' : ''}${isMrp ? '💎' : '🪙'} ${linkifyEsc(p.title)}</h3>
+            <h3>${unseen ? '<span class="inline-red-badge">1</span>' : ''}${isMrp ? '💎' : '🪙'} ${linkifyEsc(p.title)}</h3>
             <span class="status-tag ${isMrp ? '' : 'coin'}">${isMrp ? 'MRP: ' + esc(p.mrp) : '🪙 ' + (p.magicCoins || 0) + ' Coins'}</span>
           </div>
           <p class="preline" style="margin:8px 0;line-height:1.5;font-size:13px;">${linkifyEsc(p.description)}</p>
@@ -3565,6 +4405,7 @@ window.showUserProfileScreen = function() {
   currentScreenName = "profile";
   const u = currentUser;
   const tag = getUserTag(u);
+  const valText = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
   const sCoin = appConfig.serialCostCoins ?? 100;
   const sTkt = appConfig.serialCostTickets ?? 10;
   const pCoin = appConfig.passCostCoins ?? 50;
@@ -3584,14 +4425,15 @@ window.showUserProfileScreen = function() {
         <div class="card" style="border-left:5px solid var(--accent);">
           <div style="font-size:12px; font-weight:bold; color:var(--muted)">👤 Serial ID: <span class="copyable" style="color:var(--accent); font-size:13px;">${esc(u.serial)}</span></div>
           <div style="font-size:12px; font-weight:bold; color:var(--accent2); margin-top:4px;">🔒 Password: <span class="copyable" style="font-size:13px;">${esc(u.password || 'Not Set')}</span></div>
-          ${u.value ? `<div style="font-size:12px; margin-top:4px; color:#00695c; font-weight:bold;">✨ CO Value: ${linkifyEsc(u.value)}</div>` : ''}
+          <div style="font-size:12px; margin-top:4px; color:#00695c; font-weight:bold;">✨ Value Tier: ${linkifyEsc(valText)}</div>
           <div style="font-size:12px; margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span>🏷️ Rank: <span class="status-tag ${getTagClass(tag)}">${esc(tag)}</span></span>
             <span style="display:inline-flex;align-items:center;gap:3px;">${ycCoinBadge()} <b>${u.ycCurrency || 0}</b></span>
             <span>| 🪙 Coins: <b>${u.magicCoins || 0}</b></span>
             <span>| 🎫 VIP Tickets: <b>${u.vipTickets || 0}</b></span>
             <span>| 🎡 Spin: <b>${u.vipSpinTokens || 0}</b></span>
-            <span>| 🎟️ Prac. Tickets: <b>${u.practiceTickets || 0}</b></span>
+            <span>| 🎟️ Prac. Pass: <b>${u.practiceTickets || 0}</b></span>
+            <span>| 🧠 Know. Pass: <b>${u.knowledgeTickets || 0}</b></span>
           </div>
           <div style="font-size:11px; color:var(--muted); margin-top:4px;">📅 Entry Date: ${fmtDate(u.createdAt)}</div>
           
@@ -3866,7 +4708,9 @@ window.saveUserProfile = async function() {
       toast(`Insufficient score (minimum ${editCost} needed) to edit profile!`);
       return;
     }
-    updates.score = applyScoreFloor(currentScore - editCost);
+    const nextScore = applyScoreFloor(currentScore - editCost);
+    updates.score = nextScore;
+    updates.value = getAutoValueForScore(nextScore);
     playCustomSound('point_cut');
     toast(`${editCost} score deducted for profile update!`);
   } else {
@@ -3878,7 +4722,7 @@ window.saveUserProfile = async function() {
   await update(ref(db, 'users/' + currentUser.serial), updates);
 };
 
-// ==================== QUEST CHAIN SYSTEM (NO GREEN LIGHT) ====================
+// ==================== QUEST CHAIN SYSTEM ====================
 window.showQuest = function(){
   if(currentUser?.isBlocked) return renderBlockedScreen();
   clearScreenListeners();
@@ -4053,8 +4897,7 @@ window.handleQuestExit = async function() {
     const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
     let minusPoints = calcEffectiveNegative(q.negative || 0);
     await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Exited Without Answering", score: -minusPoints, time: Date.now() });
-    let newTotalScore = applyScoreFloor((uCheckSnap.val().score || 0) - minusPoints);
-    await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
+    await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) - minusPoints);
     playFeedbackSound(false);
     renderQuestResultScreen(false, -minusPoints, q, "Exited Without Answering");
   }
@@ -4177,7 +5020,7 @@ window.submitBreakHintAnswer = async function(id, ans) {
   const negPts = calcEffectiveNegative(q.negative || 0);
   if(checkAnswerSmart(ans, q.answer)) {
     await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: posPts, time: Date.now() });
-    await update(ref(db, 'users/' + currentUser.serial), { score: (uCheckSnap.val().score || 0) + posPts });
+    await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) + posPts);
     await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1, right_answer: 1 });
     playFeedbackSound(true);
     renderQuestResultScreen(true, posPts, q, ans);
@@ -4186,7 +5029,7 @@ window.submitBreakHintAnswer = async function(id, ans) {
     const hasMoreHints = window.currentHintIndex < window.hintArray.length - 1;
     if (!hasMoreHints) {
       await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: -negPts, time: Date.now() });
-      await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uCheckSnap.val().score || 0) - negPts) });
+      await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) - negPts);
       await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1 });
       renderQuestResultScreen(false, -negPts, q, ans);
     } else {
@@ -4201,7 +5044,7 @@ window.failBreakHintFinal = async function(id) {
   const qSnap = await get(ref(db, 'quests/' + id)); const q = qSnap.val();
   const negPts = calcEffectiveNegative(q.negative || 0);
   await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: "Failed/GivenUp", score: -negPts, time: Date.now() });
-  await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uCheckSnap.val().score || 0) - negPts) });
+  await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) - negPts);
   await recordVIPTaskEvents(currentUser.serial, { join_mqt: 1 });
   playFeedbackSound(false);
   renderQuestResultScreen(false, -negPts, q, "Given Up");
@@ -4218,8 +5061,7 @@ window.submitQuestAnswer = async function(id, ans){
   let plusPoints = q.points ? parseInt(q.points) : 0;
   let score = isCorrect ? plusPoints : -minusPoints;
   await set(ref(db, 'quest_answers/' + currentUser.serial + '/' + id), { answer: ans, score: score, time: Date.now() });
-  let newTotalScore = applyScoreFloor((uCheckSnap.val().score || 0) + score);
-  await update(ref(db, 'users/' + currentUser.serial), { score: newTotalScore });
+  await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) + score);
   await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_mqt: 1, right_answer: 1 } : { join_mqt: 1 });
   playFeedbackSound(isCorrect);
   renderQuestResultScreen(isCorrect, score, q, ans);
@@ -4256,13 +5098,13 @@ window.showSpecialZone = function() {
           <h3>Select Category</h3>
           <div class="flex-actions" style="margin-top:10px;">
             <button class="btn btn-success" onclick="loadSpecialCategory('plus_member')">
-              <span class="green-dot-inline" id="dot_inner_sp_plus" style="display:none;"></span>Plus-Member
+              <span class="inline-red-badge" id="badge_inner_sp_plus" style="display:none;"></span>Plus-Member
             </button>
             <button class="btn" style="background:#5e35b1;" onclick="loadSpecialCategory('elder')">
-              <span class="green-dot-inline" id="dot_inner_sp_elder" style="display:none;"></span>Elder
+              <span class="inline-red-badge" id="badge_inner_sp_elder" style="display:none;"></span>Elder
             </button>
             <button class="btn btn-danger" onclick="openElderFightRoom()">
-              <span class="green-dot-inline" id="dot_inner_sp_fight" style="display:none;"></span>⚔️ Fight Room
+              <span class="inline-red-badge" id="badge_inner_sp_fight" style="display:none;"></span>⚔️ Fight Room
             </button>
           </div>
         </div>
@@ -4303,7 +5145,7 @@ window.loadSpecialCategory = function(cat) {
         const effNeg = calcEffectiveNegative(q.negative || 0);
         html += `
           <div class="card">
-            <div style="font-size:11px;color:var(--muted)">${unseen ? '<span class="green-dot-inline"></span>' : ''}${esc((q.type||'').toUpperCase())} | +${q.points} / -${effNeg}</div>
+            <div style="font-size:11px;color:var(--muted)">${unseen ? '<span class="inline-red-badge">1</span>' : ''}${esc((q.type||'').toUpperCase())} | +${q.points} / -${effNeg}</div>
             <h4 class="preline" style="margin:6px 0;">${linkifyEsc(q.question)}</h4>
             ${answered ? `<div class="preline" style="color:${answered.score > 0 ? 'var(--success)' : 'var(--accent2)'};font-size:12px;">
               ✅ Answered: ${esc(answered.answer)} (Score: ${answered.score})<br>
@@ -4358,7 +5200,7 @@ window.submitSpecialAnswer = async function(cat, id, ans) {
   const scoreChange = isCorrect ? (parseInt(q.points)||0) : -effNeg;
   await set(ref(db, `special_answers/${currentUser.serial}/${id}`), { answer: ans, score: scoreChange });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
-  await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + scoreChange) });
+  await updateUserScoreAndValue(currentUser.serial, (uSnap.val().score || 0) + scoreChange);
   await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_special_battle: 1, right_answer: 1 } : { join_special_battle: 1 });
   playFeedbackSound(isCorrect);
   if (isCorrect) {
@@ -4437,7 +5279,7 @@ window.submitFightRoomAnswer = async function(fid, ans) {
   const effNeg = calcEffectiveNegative(q.negative || 0);
   const delta = isCorrect ? (parseInt(q.points)||0) : -effNeg;
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
-  await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await updateUserScoreAndValue(currentUser.serial, (uSnap.val().score || 0) + delta);
   await recordVIPTaskEvents(currentUser.serial, isCorrect ? { join_special_battle: 1, right_answer: 1 } : { join_special_battle: 1 });
   playCustomSound(isCorrect ? 'victory' : 'point_cut');
   showModal(`
@@ -4501,7 +5343,7 @@ window.showPollScreen = function(focusPollId = null) {
       html += `
         <div class="card" style="border-left:4px solid var(--accent);">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-            <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(p.question)}</h3>
+            <h3 class="preline">${unseen ? '<span class="inline-red-badge">1</span>' : ''}${linkifyEsc(p.question)}</h3>
             <button class="link-inline-btn" onclick="event.stopPropagation(); shareDeepLink({go:'poll',id:${jsArg(pid)}},'Poll Link')">🔗</button>
           </div>
           <p style="font-size:11px;color:var(--muted);margin-bottom:6px;">Total Votes: ${totalVotes}</p>
@@ -4717,7 +5559,7 @@ window.showPracticeGround = async function() {
       const unseen = isItemUnseen('practice_sets', sid, s.createdAt);
       html += `
         <div class="card">
-          <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(s.title)}</h4>
+          <h4>${unseen ? '<span class="inline-red-badge">1</span>' : ''}${linkifyEsc(s.title)}</h4>
           <p style="font-size:12px;color:var(--muted);margin:4px 0;">Total Questions: ${(s.questions||[]).length}</p>
           <button class="btn btn-success" onclick="startPracticeSession(${jsArg(sid)})">Start Practice</button>
           ${currentUser.isCO ? `<button class="delete-inline-btn" onclick="deleteItemLive(${jsArg('practice_sets/' + sid)},'Practice Set')">Delete</button>` : ''}
@@ -4753,7 +5595,7 @@ window.startPracticeSession = async function(sid) {
   const hasPass = u.practicePassPaidAt && (Date.now() - u.practicePassPaidAt) < (20 * 24 * 60 * 60 * 1000);
   if (fee > 0 && !hasPass) {
     if (!appConfig.allowNegativeScore && (u.score || 0) < fee) return toast(`Insufficient score for entry fee (${fee})!`);
-    await update(ref(db, 'users/' + u.serial), { score: applyScoreFloor((u.score || 0) - fee), practicePassPaidAt: Date.now() });
+    await updateUserScoreAndValue(u.serial, (u.score || 0) - fee, { practicePassPaidAt: Date.now() });
     playCustomSound('purchase');
     toast(`Entry fee ${fee} deducted (20-day pass activated).`);
   }
@@ -5004,8 +5846,7 @@ window.finishPracticeSession = async function() {
   const netDelta = (st.correct * st.posPoints) - (st.wrong * st.negPoints);
   const elapsedMs = Date.now() - (st.startedAt || Date.now());
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
-  const newScore = applyScoreFloor((uSnap.val().score || 0) + netDelta);
-  await update(ref(db, 'users/' + currentUser.serial), { score: newScore });
+  await updateUserScoreAndValue(currentUser.serial, (uSnap.val().score || 0) + netDelta);
   playCustomSound(netDelta >= 0 ? 'victory' : 'point_cut');
   window.pracState = null;
 
@@ -5043,17 +5884,17 @@ window.showBattle = function(){
         <div class="card" style="text-align:center; padding:18px; border-left:5px solid var(--accent2);">
           <h3>Battle Modes</h3>
           <button class="btn btn-danger" onclick="launchMCQFightStreamWindow()">
-            <span class="green-dot-inline" id="dot_inner_mega_battle" style="display:none;"></span>⚔️ Mega Battle (Timer & Sound)
+            <span class="inline-red-badge" id="badge_inner_mega_battle" style="display:none;"></span>⚔️ Mega Battle (Timer & Sound)
           </button>
           <button class="btn btn-warning" onclick="showTFBattleList()">
-            <span class="green-dot-inline" id="dot_inner_tf_battle" style="display:none;"></span>⚖️ T/F Battle (True / False)
+            <span class="inline-red-badge" id="badge_inner_tf_battle" style="display:none;"></span>⚖️ T/F Battle (True / False)
           </button>
           <button class="btn" onclick="showPaperTestList()">
-            <span class="green-dot-inline" id="dot_inner_paper_test" style="display:none;"></span>📝 Paper Test (hh:mm:ss)
+            <span class="inline-red-badge" id="badge_inner_paper_test" style="display:none;"></span>📝 Paper Test (hh:mm:ss)
           </button>
           <hr style="border-color:var(--border);margin:12px 0;">
           <button class="btn btn-vip btn-lg" onclick="openLiveArena()">
-            <span class="green-dot-inline" id="dot_inner_live_arena" style="display:none;"></span>🏟️ Live Arena (Group vs Group)
+            <span class="inline-red-badge" id="badge_inner_live_arena" style="display:none;"></span>🏟️ Live Arena (Group vs Group)
           </button>
         </div>
       </div>
@@ -5543,10 +6384,9 @@ window.coEndLiveArena = async function() {
     const gSnap = await get(ref(db, `groups/${winGroup.id}/members`));
     if (gSnap.exists()) {
       for (const memberSerial of Object.keys(gSnap.val())) {
-        const uRef = ref(db, `users/${memberSerial}`);
-        const uSnap = await get(uRef);
+        const uSnap = await get(ref(db, `users/${memberSerial}`));
         if (uSnap.exists()) {
-          await update(uRef, { score: (uSnap.val().score || 0) + winBonus });
+          await updateUserScoreAndValue(memberSerial, (uSnap.val().score || 0) + winBonus);
         }
       }
     }
@@ -5604,7 +6444,7 @@ window.launchMCQFightStreamWindow = function() {
         html += `
           <div class="card" style="border-top: 4px solid var(--accent2);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h3 style="color:var(--accent2)">${unseen ? '<span class="green-dot-inline"></span>' : ''}⚔️ ${esc(b.title)}</h3>
+              <h3 style="color:var(--accent2)">${unseen ? '<span class="inline-red-badge">1</span>' : ''}⚔️ ${esc(b.title)}</h3>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'mega_battle',id:${jsArg(battleId)}},'Mega Battle Set Link')">🔗 Share</button>
             </div>
             <div style="font-size:11px;margin:6px 0;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;">
@@ -5782,7 +6622,6 @@ async function finalizeAndUploadMCQFightResults() {
   let totalDelta = 0;
   Object.values(window.battleAnswers).forEach(a => totalDelta += (a.pointsEarned || 0));
   const uCheckSnap = await get(ref(db, 'users/' + currentUser.serial));
-  let finalScore = applyScoreFloor((uCheckSnap.val().score || 0) + totalDelta);
 
   await set(ref(db, `battle_submissions/${battleId}/${currentUser.serial}`), {
     studentName: currentUser.name,
@@ -5790,7 +6629,7 @@ async function finalizeAndUploadMCQFightResults() {
     details: window.battleAnswers,
     timestamp: Date.now()
   });
-  await update(ref(db, 'users/' + currentUser.serial), { score: finalScore });
+  await updateUserScoreAndValue(currentUser.serial, (uCheckSnap.val().score || 0) + totalDelta);
 
   let reviewHtml = '';
   let right = 0, wrong = 0;
@@ -5857,7 +6696,7 @@ window.showTFBattleList = function(focusId = null) {
         html += `
           <div class="card" style="border-left:4px solid var(--warning);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}⚖️ ${esc(b.title || 'T/F Battle')}</h4>
+              <h4>${unseen ? '<span class="inline-red-badge">1</span>' : ''}⚖️ ${esc(b.title || 'T/F Battle')}</h4>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'tf_battle',id:${jsArg(id)}},'T/F Set Link')">🔗 Share</button>
             </div>
             <p style="font-size:12px;color:var(--muted);margin:4px 0;">Questions: ${(b.questions||[]).length} | Exp: ${fmtDate(b.endTimestamp)}</p>
@@ -5967,7 +6806,7 @@ window.submitTFBattle = async function() {
 
   await set(ref(db, `tf_submissions/${window.tfId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
-  await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await updateUserScoreAndValue(currentUser.serial, (uSnap.val().score || 0) + delta);
   await recordVIPTaskEvents(currentUser.serial, { join_any_battle: 1, right_answer: right });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
 
@@ -6015,7 +6854,7 @@ window.showPaperTestList = function(focusId = null) {
         html += `
           <div class="card" style="border-left:4px solid var(--accent);">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <h4>${unseen ? '<span class="green-dot-inline"></span>' : ''}📝 ${esc(p.title)}</h4>
+              <h4>${unseen ? '<span class="inline-red-badge">1</span>' : ''}📝 ${esc(p.title)}</h4>
               <button class="link-inline-btn" onclick="shareDeepLink({go:'paper_test',id:${jsArg(id)}},'Paper Test Link')">🔗 Share</button>
             </div>
             <p style="font-size:12px;color:var(--muted);margin:4px 0;">Exam Duration: <b>${formatDurationStr(p.durationStr)}</b> | Questions: ${(p.questions||[]).length}</p>
@@ -6152,7 +6991,7 @@ window.submitPaperTest = async function(auto = false) {
 
   await set(ref(db, `paper_submissions/${window.paperId}/${currentUser.serial}`), { scoreAwarded: delta, right, wrong, timestamp: Date.now() });
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
-  await update(ref(db, 'users/' + currentUser.serial), { score: applyScoreFloor((uSnap.val().score || 0) + delta) });
+  await updateUserScoreAndValue(currentUser.serial, (uSnap.val().score || 0) + delta);
   await recordVIPTaskEvents(currentUser.serial, { join_any_battle: 1, right_answer: right });
   playCustomSound(delta >= 0 ? 'victory' : 'point_cut');
 
@@ -6205,7 +7044,7 @@ window.showLiterature = function(){
         const unseen = isItemUnseen('literature', id, l.createdAt);
         html += `<div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <h3 class="preline">${unseen ? '<span class="green-dot-inline"></span>' : ''}${linkifyEsc(l.title)}</h3>
+            <h3 class="preline">${unseen ? '<span class="inline-red-badge">1</span>' : ''}${linkifyEsc(l.title)}</h3>
             <div style="display:flex;gap:4px;">
               <button class="link-inline-btn" onclick="event.stopPropagation(); copyLiteratureText(${jsArg(id)})">📋 Copy</button>
               <button class="link-inline-btn" onclick="event.stopPropagation(); shareDeepLink({go:'literature',id:${jsArg(id)}},'Literature Link')">🔗 Share</button>
@@ -6282,7 +7121,7 @@ window.showLinksScreen = function() {
         const unseen = isItemUnseen('links', id, l.createdAt);
         html += `
           <div class="card" style="border-left:4px solid var(--accent)">
-            <strong>${unseen ? '<span class="green-dot-inline"></span>' : ''}🔗 ${linkifyEsc(l.title)}</strong>
+            <strong>${unseen ? '<span class="inline-red-badge">1</span>' : ''}🔗 ${linkifyEsc(l.title)}</strong>
             <p class="preline" style="font-size:12px; color:var(--muted); margin:4px 0;">${linkifyEsc(l.description || '')}</p>
             <a href="${esc(l.url)}" target="_blank" style="color:var(--accent); font-size:13px; font-weight:bold; display:inline-block; margin-top:4px;">Open Link →</a>
             ${currentUser?.isCO ? `<button class="delete-inline-btn" onclick="event.stopPropagation(); deleteItemLive(${jsArg('shared_links/' + id)}, 'Link')">Delete</button>` : ''}
@@ -6307,7 +7146,6 @@ window.showContact = function(){
   clearScreenListeners();
   currentScreenName = "contact";
 
-  // Viewing Contact turns off Contact green dot & incoming request green dot once seen
   const reqKeysStr = Object.keys(_rawCache.requests || {}).sort().join(',');
   const nowTs = Date.now();
   currentUser.seenContactAt = nowTs;
@@ -6326,7 +7164,7 @@ window.showContact = function(){
           <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
           <span>Contact Center</span>
           <div style="display:flex;gap:4px;">
-            ${showVipBtn ? `<button class="btn btn-vip btn-sm" onclick="openVIPChat()"><span class="green-dot-inline" id="dot_inner_vip_chat" style="display:none;"></span>👑 VIP Chat</button>` : ''}
+            ${showVipBtn ? `<button class="btn btn-vip btn-sm" onclick="openVIPChat()"><span class="inline-red-badge" id="badge_inner_vip_chat" style="display:none;"></span>👑 VIP Chat</button>` : ''}
             <button class="btn btn-success btn-sm" onclick="showCreateGroupScreen()">+ Make a Group</button>
           </div>
         </div>
@@ -6334,7 +7172,7 @@ window.showContact = function(){
       <div class="main-content">
         <div style="display:flex;gap:8px;margin-bottom:12px;">
           <button class="btn btn-danger" style="margin:0;flex:1;" onclick="openCOChat()">
-            <span class="green-dot-inline" id="dot_inner_co_chat" style="display:none;"></span>📞 CO Chat
+            <span class="inline-red-badge" id="badge_inner_co_chat" style="display:none;"></span>📞 CO Chat
           </button>
           <button class="btn" style="margin:0;flex:1;" onclick="showFindUser()">🔍 Find New Friend</button>
         </div>
@@ -6351,7 +7189,7 @@ window.showContact = function(){
         </div>
 
         <div class="card">
-          <h3><span class="green-dot-inline" id="dot_inner_req" style="display:none;"></span>📥 In Request (Incoming Requests)</h3>
+          <h3><span class="inline-red-badge" id="badge_inner_req" style="display:none;"></span>📥 In Request (Incoming Requests)</h3>
           <div id="reqList">Loading requests...</div>
         </div>
       </div>
@@ -6393,13 +7231,13 @@ window.renderFilteredFriends = function() {
   }
   const unreadFriends = window._unreadState?.friends || {};
   list.forEach(f => {
-    const hasUnread = Boolean(unreadFriends[f.fid]);
+    const unreadCnt = unreadFriends[f.fid] || 0;
     const row = document.createElement('div');
     row.className = 'card';
-    row.style.cssText = `display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:pointer;${hasUnread ? 'border-left:4px solid #4caf50;' : ''}`;
+    row.style.cssText = `display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;cursor:pointer;${unreadCnt > 0 ? 'border-left:4px solid var(--accent2);' : ''}`;
     row.innerHTML = `
       <div style="flex:1;" id="fOpen_${esc(f.fid)}">
-        ${hasUnread ? '<span class="green-dot-inline"></span>' : ''}👤 <b>${esc(f.displayName)}</b> ${f.displayName !== f.baseName ? `<small style="color:var(--muted)">(${esc(f.baseName)})</small>` : ''}<br>
+        ${unreadCnt > 0 ? `<span class="inline-red-badge">${unreadCnt}</span>` : ''}👤 <b>${esc(f.displayName)}</b> ${f.displayName !== f.baseName ? `<small style="color:var(--muted)">(${esc(f.baseName)})</small>` : ''}<br>
         <small style="color:var(--muted)">${esc(f.fid)}</small>
       </div>
       <button class="btn btn-secondary btn-sm" id="fRen_${esc(f.fid)}">✏️ Rename</button>
@@ -6584,11 +7422,11 @@ window.renderGroupChatsList = function() {
   let html = '';
   Object.entries(groupsData).forEach(([groupId, gData]) => {
     if(gData.members && gData.members[currentUser.serial]) {
-      const hasUnread = Boolean(unreadGroups[groupId]);
+      const unreadCnt = unreadGroups[groupId] || 0;
       html += `
-        <div class="card" style="background:var(--bg); display:flex; justify-content:space-between; align-items:center; ${hasUnread ? 'border-left:4px solid #4caf50;' : ''}">
+        <div class="card" style="background:var(--bg); display:flex; justify-content:space-between; align-items:center; ${unreadCnt > 0 ? 'border-left:4px solid var(--accent2);' : ''}">
           <div onclick="openGroupChat(${jsArg(groupId)})" style="cursor:pointer; flex:1;">
-            ${hasUnread ? '<span class="green-dot-inline"></span>' : ''}<strong>💬 ${esc(gData.name)}</strong>
+            ${unreadCnt > 0 ? `<span class="inline-red-badge">${unreadCnt}</span>` : ''}<strong>💬 ${esc(gData.name)}</strong>
             <div class="preline" style="font-size:11px;color:var(--muted);">${linkifyEsc(gData.description || '')}</div>
           </div>
           ${(gData.creator === currentUser.serial || currentUser.isCO) ? 
@@ -6984,10 +7822,7 @@ window.convertVIPTicketToScore = async function() {
   const uSnap = await get(ref(db, 'users/' + currentUser.serial));
   const u = uSnap.val();
   if ((u.vipTickets || 0) < 1) return toast('Not enough VIP Tickets!');
-  await update(ref(db, 'users/' + currentUser.serial), {
-    vipTickets: u.vipTickets - 1,
-    score: (u.score || 0) + 100
-  });
+  await updateUserScoreAndValue(currentUser.serial, (u.score || 0) + 100, { vipTickets: u.vipTickets - 1 });
   await recordVIPTaskEvents(currentUser.serial, { use_vip_ticket: 1 });
   playCustomSound('purchase');
   closeModal();
@@ -7013,14 +7848,22 @@ window.transferVIPTicket = async function() {
   toast(`1 VIP Ticket transferred to ${tgt.name}!`);
 };
 
-// ==================== CO PANEL (NO GREEN LIGHT) ====================
+// ==================== CO PANEL ====================
 window.showCOPanel = function(){
   if(!currentUser?.isCO) return toast('Only COs can access this panel!');
   clearScreenListeners();
   currentScreenName = "co_panel";
   $('app').innerHTML = `
     <div class="screen active">
-      <header><div class="header-top"><button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>CO Control Center</span><span></span></div></header>
+      <header>
+        <div class="header-top">
+          <button onclick="renderHome()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button>
+          <span>CO Control Center</span>
+          <button class="notif-bell-btn" onclick="openCONotificationsModal()" title="CO Alerts">
+            🔔<span class="notif-badge-count" id="coNotifBadgeCount">0</span>
+          </button>
+        </div>
+      </header>
       <div class="main-content">
 
         <div class="card" style="border-left:5px solid var(--warning);">
@@ -7044,6 +7887,7 @@ window.showCOPanel = function(){
         </div>
 
         <div class="nav-grid">
+          <div class="nav-btn" onclick="coLastTenAccounts()"><div class="icon">🆕</div><div class="label">Last 10 Accounts</div></div>
           <div class="nav-btn" onclick="coConfigControl()"><div class="icon">⚙️</div><div class="label">Cost & 48h Pass</div></div>
           <div class="nav-btn" onclick="coManageQuickExchange()"><div class="icon">${ycCoinBadge(true)}</div><div class="label">Quick Exchange</div></div>
           <div class="nav-btn" onclick="coManageLuckySpin()"><div class="icon">🎡</div><div class="label">Lucky Spin Setup</div></div>
@@ -7085,6 +7929,7 @@ window.showCOPanel = function(){
           <hr style="border-color:var(--border);margin:10px 0;">
           <button class="btn btn-danger" onclick="triggerSmartQuestReset()">🗑️ Reset Quests & Scores (Zero Score)</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['practice_sets'], 'All Practice Ground Sets')">🗑️ Delete All Practice Ground Sets</button>
+          <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['knowledge_ground'], 'All Knowledge Ground Items')">🗑️ Delete All Knowledge Ground Items</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['polls'], 'All Polls')">🗑️ Delete All Polls</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['battles','battle_submissions'], 'All Mega Battles')">🗑️ Delete All Mega Battles</button>
           <button class="btn btn-danger" onclick="wipeDatabaseNodeCO(['tf_battles','tf_submissions'], 'All T/F Battles')">🗑️ Delete All T/F Battles</button>
@@ -7097,9 +7942,10 @@ window.showCOPanel = function(){
     </div>
   `;
   loadCOSearchCache();
+  updateNotificationBadgeUI();
 };
 
-// ==================== DANGER ZONE 3 NEW BUTTONS ====================
+// ==================== DANGER ZONE 3 BULK CONTROLS ====================
 window.coAllChatRemove = async function() {
   if (!currentUser?.isCO) return;
   if (!confirm('⚠️ Warning: This will permanently delete ALL chats for ALL users (1-to-1, Groups, CO Chat, VIP Chat, Live Arena). Continue?')) return;
@@ -7117,8 +7963,10 @@ window.coAllScoreRemove = async function() {
   const uSnap = await get(ref(db, 'users'));
   if (uSnap.exists()) {
     const updates = {};
+    const zeroVal = getAutoValueForScore(0);
     Object.entries(uSnap.val()).forEach(([serial, u]) => {
       updates[`users/${serial}/score`] = 0;
+      updates[`users/${serial}/value`] = zeroVal;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedScore`] = 0;
     });
     await update(ref(db), updates);
@@ -7132,7 +7980,7 @@ window.coAllScoreRemove = async function() {
 
 window.coProductRemove = async function() {
   if (!currentUser?.isCO) return;
-  if (!confirm('⚠️ Product Remove: Reset Magic Coins, VIP Tickets, Spin Tokens, Practice Ground Passes & YC Currency to 0 for ALL players?')) return;
+  if (!confirm('⚠️ Product Remove: Reset Magic Coins, VIP Tickets, Spin Tokens, Practice Passes, Knowledge Passes & YC Currency to 0 for ALL players?')) return;
   if (!confirm('⚠️ Final Confirmation: Reset all players\' products/items to 0?')) return;
   const uSnap = await get(ref(db, 'users'));
   if (uSnap.exists()) {
@@ -7146,6 +7994,8 @@ window.coProductRemove = async function() {
       updates[`users/${serial}/practiceTickets`] = 0;
       updates[`users/${serial}/practiceTicketExpiresAt`] = 0;
       updates[`users/${serial}/practicePassPaidAt`] = 0;
+      updates[`users/${serial}/knowledgeTickets`] = 0;
+      updates[`users/${serial}/knowledgeTicketExpiresAt`] = 0;
       updates[`users/${serial}/ycCurrency`] = 0;
       updates[`users/${serial}/lastAutoPracticePassAt`] = now;
       if (u.vipTaskState) updates[`users/${serial}/vipTaskState/lastTrackedCoins`] = 0;
@@ -7153,7 +8003,7 @@ window.coProductRemove = async function() {
     await update(ref(db), updates);
   }
   playCustomSound('alert');
-  toast('📦 All products (Coins, Tickets, Spins, Practice Passes, YC) reset to 0!');
+  toast('📦 All products (Coins, Tickets, Spins, Passes, YC) reset to 0!');
 };
 
 // ==================== CO: QUICK EXCHANGE RATE BUILDER ====================
@@ -7166,7 +8016,7 @@ window.coManageQuickExchange = async function() {
     buy: { ...DEFAULT_EXCHANGE_CONFIG.buy, ...(snap.val().buy || {}) }
   } : JSON.parse(JSON.stringify(DEFAULT_EXCHANGE_CONFIG));
 
-  const keys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets'];
+  const keys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets', 'knowledgeTickets'];
 
   const sellHtml = keys.map(k => {
     const r = cfg.sell[k];
@@ -7221,7 +8071,7 @@ window.coManageQuickExchange = async function() {
 };
 
 window.saveQuickExchangeConfig = async function() {
-  const keys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets'];
+  const keys = ['score', 'magicCoins', 'vipTickets', 'vipSpinTokens', 'practiceTickets', 'knowledgeTickets'];
   const next = { sell: {}, buy: {} };
   keys.forEach(k => {
     const defS = DEFAULT_EXCHANGE_CONFIG.sell[k];
@@ -7259,7 +8109,7 @@ window.wipeDatabaseNodeCO = async function(nodes, label) {
   toast(`🗑️ ${label} deleted successfully!`);
 };
 
-// ==================== CO: COST, 48H AUTO PASS & NEGATIVE CONTROL ====================
+// ==================== CO: COST, PASS & NEGATIVE CONTROL ====================
 window.coConfigControl = async function() {
   clearScreenListeners();
   currentScreenName = "co_config";
@@ -7268,10 +8118,10 @@ window.coConfigControl = async function() {
 
   $('app').innerHTML = `
     <div class="screen active">
-      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>⚙️ Cost, 48h Pass & Negative</span><span></span></div></header>
+      <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>⚙️ Cost, Pass & Negative</span><span></span></div></header>
       <div class="main-content">
         <div class="card" style="border-left:5px solid var(--warning);">
-          <h3>💳 Serial, Password & Practice Pass Settings</h3>
+          <h3>💳 Serial, Password & Pass Settings</h3>
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">1. Serial Change Cost (Magic Coins):</label>
           <input class="input" id="cfgSerCoins" type="number" value="${c.serialCostCoins}">
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">2. Serial Change Cost (VIP Tickets):</label>
@@ -7282,9 +8132,11 @@ window.coConfigControl = async function() {
           <input class="input" id="cfgPasTkts" type="number" value="${c.passCostTickets}">
           <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;">5. Profile Update Charge (Score):</label>
           <input class="input" id="cfgProfCost" type="number" value="${c.profileEditCost}">
-          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--success);">6. 🎟️ Practice Ground Ticket Active Duration (Minutes — 60 = 1 Hour):</label>
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--success);">6. 🎟️ Practice Ground Ticket Active Duration (Minutes):</label>
           <input class="input" id="cfgPracTicketMins" type="number" min="1" value="${c.practiceTicketMinutes ?? 60}">
-          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--yc);">7. 🔄 Auto Free Practice Ground Pass Interval (Hours — default 48h, 0 = Off):</label>
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:#5e35b1;">7. 🧠 Knowledge Ground Pass Active Duration (Minutes):</label>
+          <input class="input" id="cfgKnowTicketMins" type="number" min="1" value="${c.knowledgeTicketMinutes ?? 60}">
+          <label style="font-size:12px;font-weight:bold;margin-top:8px;display:block;color:var(--yc);">8. 🔄 Auto Free Practice Ground Pass Interval (Hours — default 48h, 0 = Off):</label>
           <input class="input" id="cfgAutoPracHours" type="number" min="0" step="0.5" value="${c.autoPracticePassHours ?? 48}">
         </div>
 
@@ -7320,6 +8172,7 @@ window.saveCOConfigControl = async function() {
     passCostTickets: Math.max(0, parseInt($('cfgPasTkts').value) || 0),
     profileEditCost: Math.max(0, parseInt($('cfgProfCost').value) || 0),
     practiceTicketMinutes: Math.max(1, parseInt($('cfgPracTicketMins').value) || 60),
+    knowledgeTicketMinutes: Math.max(1, parseInt($('cfgKnowTicketMins').value) || 60),
     autoPracticePassHours: isNaN(rawAutoHrs) ? 48 : Math.max(0, rawAutoHrs),
     globalNegativeEnabled: Boolean($('cfgNegEnabled').checked),
     allowNegativeScore: Boolean($('cfgAllowNegScore').checked),
@@ -7353,7 +8206,8 @@ window.coManageLuckySpin = async function() {
           <option value="magic_coins" ${p.type==='magic_coins'?'selected':''}>Magic Coins (🪙)</option>
           <option value="vip_ticket" ${p.type==='vip_ticket'?'selected':''}>VIP Ticket (🎫)</option>
           <option value="spin_token" ${p.type==='spin_token'?'selected':''}>Spin Token (🎡)</option>
-          <option value="practice_ticket" ${p.type==='practice_ticket'?'selected':''}>Practice Ground Ticket (🎟️)</option>
+          <option value="practice_ticket" ${p.type==='practice_ticket'?'selected':''}>Practice Ground Pass (🎟️)</option>
+          <option value="knowledge_ticket" ${p.type==='knowledge_ticket'?'selected':''}>Knowledge Ground Pass (🧠)</option>
           <option value="custom" ${p.type==='custom'?'selected':''}>Custom Gift (Text)</option>
         </select>
         <input class="input" id="lsAmt_${i}" type="number" value="${p.amount || 0}" placeholder="Amount" style="margin:0;width:100px;">
@@ -7635,7 +8489,7 @@ window.giveSpinTokenQuick = async function(serial) {
   toast(`+1 Spin Token given to ${u.name}!`);
 };
 
-// ==================== CO: ADD YOUR CHOICE UP & REQUESTS (NO GREEN LIGHT) ====================
+// ==================== CO: ADD YOUR CHOICE UP & REQUESTS ====================
 window.coAddYourChoiceUp = function() {
   clearScreenListeners();
   currentScreenName = "co_choice_up";
@@ -7867,6 +8721,7 @@ window.openCOMemberDetailPage = async function(serial) {
   if (!snap.exists()) return toast('Member not found!');
   const u = snap.val();
   const tag = getUserTag(u);
+  const valText = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
   $('app').innerHTML = `
     <div class="screen active">
       <header><div class="header-top"><button onclick="showCOPanel()" style="background:none;border:none;color:var(--accent);cursor:pointer;">← Back</button><span>Member Full Profile</span><span></span></div></header>
@@ -7880,7 +8735,8 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Magic Coins:</b> <b id="mc_${esc(u.serial)}">🪙 ${u.magicCoins || 0}</b></div>
           <div style="display:flex;align-items:center;gap:5px;"><b>YC Currency:</b> <b id="yc_${esc(u.serial)}" style="display:inline-flex;align-items:center;gap:4px;">${ycCoinBadge()} ${u.ycCurrency || 0}</b></div>
           <div><b>Spin Tokens:</b> <b id="st_${esc(u.serial)}">🎡 ${u.vipSpinTokens || 0}</b></div>
-          <div><b>Practice Ground Tickets:</b> <b id="ptkt_${esc(u.serial)}">🎟️ ${u.practiceTickets || 0}</b></div>
+          <div><b>Practice Ground Passes:</b> <b id="ptkt_${esc(u.serial)}">🎟️ ${u.practiceTickets || 0}</b></div>
+          <div><b>Knowledge Ground Passes:</b> <b id="ktkt_${esc(u.serial)}">🧠 ${u.knowledgeTickets || 0}</b></div>
           <div><b>Entry / Creation Date:</b> ${fmtDate(u.createdAt)}</div>
           <div><b>Last Active:</b> ${fmtDate(u.lastActive)}</div>
           <div><b>Mobile Number:</b> ${esc(u.mobile || '-')}</div>
@@ -7891,7 +8747,7 @@ window.openCOMemberDetailPage = async function(serial) {
           <div><b>Board / Address:</b> ${esc(u.board || '-')} / ${esc(u.address || '-')}</div>
           <div><b>Others:</b> ${esc(u.others || '-')}</div>
           <div><b>VIP Tickets:</b> ${u.vipTickets || 0} | <b>VIP:</b> ${isUserVIP(u) ? 'Yes' : 'No'}</div>
-          <div><b>CO Value:</b> <span id="val_${esc(u.serial)}">${linkifyEsc(u.value || '(Empty)')}</span></div>
+          <div><b>Value (Auto / Manual):</b> <span id="val_${esc(u.serial)}">${linkifyEsc(valText)}</span></div>
         </div>
         <div class="card">
           ${renderMemberActionControlsHTML(u)}
@@ -7924,7 +8780,8 @@ function renderMemberActionControlsHTML(u) {
       }
       <button class="btn btn-vip" onclick="openCOValueModal(${jsArg(s)})">Value</button>
       <button class="btn btn-success" onclick="giveVIPTicketToUser(${jsArg(s)})">🎫 +1 VIP Ticket</button>
-      <button class="btn btn-success" onclick="givePracticeTicketsCO(${jsArg(s)},${jsArg(u.name)})">🎟️ Practice Ticket</button>
+      <button class="btn btn-success" onclick="givePracticeTicketsCO(${jsArg(s)},${jsArg(u.name)})">🎟️ Practice Pass</button>
+      <button class="btn" style="background:#5e35b1;" onclick="giveKnowledgeTicketsCO(${jsArg(s)},${jsArg(u.name)})">🧠 Knowledge Pass</button>
       <button class="btn btn-vip" onclick="giveSpinTokensCO(${jsArg(s)},${jsArg(u.name)})">🎡 Spin Token</button>
       <button class="btn btn-warning" onclick="giveMagicCoinsCO(${jsArg(s)},${jsArg(u.name)})">🪙 Magic Coins</button>
       <button class="btn btn-yc" onclick="giveYCCurrencyCO(${jsArg(s)},${jsArg(u.name)})" style="display:inline-flex;align-items:center;justify-content:center;gap:4px;">${ycCoinBadge()} YC Coin</button>
@@ -7932,6 +8789,34 @@ function renderMemberActionControlsHTML(u) {
     </div>
   `;
 }
+
+window.giveKnowledgeTicketsCO = async function(serial, name = '') {
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return toast('User not found!');
+  const u = snap.val();
+  showModal(`
+    <h3>🧠 Knowledge Ground Passes (${esc(name || u.name)})</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Current Knowledge Passes: <b>🧠 ${u.knowledgeTickets || 0}</b></p>
+    <input class="input" id="manualKnowTicketInp" type="number" value="1" placeholder="e.g., 1, 3 or -1">
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn" style="margin:0;background:#5e35b1;" onclick="confirmGiveKnowledgeTicketsCO(${jsArg(serial)})">Apply Passes</button>
+      <button class="btn btn-secondary" style="margin:0;" onclick="closeModal()">Cancel</button>
+    </div>
+  `);
+};
+
+window.confirmGiveKnowledgeTicketsCO = async function(serial) {
+  const amt = parseInt(($('manualKnowTicketInp')?.value || '').trim(), 10);
+  if (isNaN(amt) || amt === 0) return toast('Enter a valid number!');
+  const snap = await get(ref(db, 'users/' + serial));
+  if (!snap.exists()) return closeModal();
+  const next = Math.max(0, (snap.val().knowledgeTickets || 0) + amt);
+  await update(ref(db, 'users/' + serial), { knowledgeTickets: next });
+  if ($(`ktkt_${serial}`)) $(`ktkt_${serial}`).textContent = currentScreenName === 'co_member_detail' ? `🧠 ${next}` : `${next}`;
+  playCustomSound(amt > 0 ? 'purchase' : 'point_cut');
+  closeModal();
+  toast(`Knowledge Passes updated: ${next}`);
+};
 
 window.giveYCCurrencyCO = async function(serial, name = '') {
   const snap = await get(ref(db, 'users/' + serial));
@@ -7948,7 +8833,7 @@ window.giveYCCurrencyCO = async function(serial, name = '') {
   `);
 };
 
-  window.confirmGiveYCCurrencyCO = async function(serial) {
+window.confirmGiveYCCurrencyCO = async function(serial) {
   const amt = parseInt(($('manualYCInp')?.value || '').trim(), 10);
   if (isNaN(amt) || amt === 0) return toast('Enter a valid number!');
   const snap = await get(ref(db, 'users/' + serial));
@@ -8071,7 +8956,7 @@ window.confirmGiveMagicCoinsCO = async function(serial) {
   toast(`Magic Coins updated: ${next}`);
 };
 
-// ==================== CO MANAGE USERS — REALTIME VIP & 7 SORT (NO GREEN LIGHT) ====================
+// ==================== CO MANAGE USERS (WITH TOTAL MEMBER COUNT & BREAKDOWN) ====================
 window.coManageUsers = function(sortType){
   clearScreenListeners();
   currentScreenName = "co_manage_users";
@@ -8090,8 +8975,19 @@ window.coManageUsers = function(sortType){
   const renderLiveMembers = () => {
     const body = $('coManageUsersBody');
     if (!body) return;
+    let totalRegistered = 0;
+    let coCount = 0, elderCount = 0, plusCount = 0, vipCount = 0, blockedCount = 0;
     let users = [];
+
     Object.entries(usersMap).forEach(([serial, u]) => {
+      if (!u) return;
+      totalRegistered++;
+      if (u.isCO) coCount++;
+      if (u.tag === 'Elder' && !u.isCO) elderCount++;
+      if (u.tag === 'Plus-Member' && !u.isCO) plusCount++;
+      if (isUserVIP(u)) vipCount++;
+      if (u.isBlocked) blockedCount++;
+
       if (serial === currentUser.serial) return;
       const msgs = msgMap[serial] ? Object.values(msgMap[serial]) : [];
       const userSentMsgs = msgs.filter(m => m.sender === serial);
@@ -8121,8 +9017,15 @@ window.coManageUsers = function(sortType){
     });
 
     let html = `
-      <div class="card">
-        <h3>👥 All Members (${users.length})</h3>
+      <div class="card" style="border-left:5px solid var(--accent);">
+        <h3>👥 Total Members: ${totalRegistered} <small style="font-size:12px;color:var(--muted);">(Showing ${users.length} others)</small></h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;font-size:11px;">
+          <span class="status-tag co">CO: ${coCount}</span>
+          <span class="status-tag elder">Elder: ${elderCount}</span>
+          <span class="status-tag plus">Plus-Member: ${plusCount}</span>
+          <span class="status-tag vip">VIP: ${vipCount}</span>
+          <span class="status-tag" style="background:var(--accent2);">Blocked: ${blockedCount}</span>
+        </div>
         <select class="input" onchange="coManageUsers(this.value)">
           <option value="score_desc" ${coSortFormat==='score_desc'?'selected':''}>1. Score: High to Low</option>
           <option value="score_asc" ${coSortFormat==='score_asc'?'selected':''}>2. Score: Low to High</option>
@@ -8138,6 +9041,7 @@ window.coManageUsers = function(sortType){
     users.forEach(u => {
       const tag = getUserTag(u);
       const relevantDate = (coSortFormat === 'active_desc' || coSortFormat === 'active_asc') ? fmtDate(u.lastActive) : fmtDate(u.createdAt);
+      const valText = (u.value || '').trim() || getAutoValueForScore(u.score || 0);
       html += `
         <div class="card" style="border-left: 5px solid ${u.isBlocked ? 'var(--accent2)' : 'var(--accent)'}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -8154,10 +9058,12 @@ window.coManageUsers = function(sortType){
             <span>Serial: <span class="copyable">${esc(u.serial)}</span></span>
             <span>| Date: ${relevantDate}</span>
             <span>| Score: <b id="scr_${esc(u.serial)}">${u.score || 0}</b></span>
+            <span>| ✨ <b id="val_${esc(u.serial)}">${esc(valText)}</b></span>
             <span style="display:inline-flex;align-items:center;gap:3px;">| ${ycCoinBadge()} <b id="yc_${esc(u.serial)}">${u.ycCurrency || 0}</b></span>
             <span>| 🪙 <b id="mc_${esc(u.serial)}">${u.magicCoins || 0}</b></span>
             <span>| 🎡 <b id="st_${esc(u.serial)}">${u.vipSpinTokens || 0}</b></span>
             <span>| 🎟️ <b id="ptkt_${esc(u.serial)}">${u.practiceTickets || 0}</b></span>
+            <span>| 🧠 <b id="ktkt_${esc(u.serial)}">${u.knowledgeTickets || 0}</b></span>
           </div>
           ${renderMemberActionControlsHTML(u)}
         </div>
@@ -8184,12 +9090,12 @@ window.alterUserScoreLive = async function(serial, amount, isSelfCO = false) {
     const snap = await get(userRef);
     if(snap.exists()) {
       let currentScore = snap.val().score || 0;
-      let newScore = applyScoreFloor(currentScore + amount);
-      await update(userRef, { score: newScore });
-      if($('scr_' + serial)) $('scr_' + serial).textContent = newScore;
-      if(isSelfCO && $('coOwnScoreVal')) $('coOwnScoreVal').textContent = newScore;
+      const res = await updateUserScoreAndValue(serial, currentScore + amount);
+      if($('scr_' + serial)) $('scr_' + serial).textContent = res.score;
+      if($('val_' + serial)) $('val_' + serial).textContent = res.value;
+      if(isSelfCO && $('coOwnScoreVal')) $('coOwnScoreVal').textContent = res.score;
       playCustomSound(amount >= 0 ? 'point_gain' : 'point_cut');
-      toast(`Score updated: ${newScore}`);
+      toast(`Score: ${res.score} (${res.value})`);
     }
   } catch(e) { toast('Failed to update score!'); }
 };
@@ -8219,19 +9125,22 @@ window.setUserRank = async function(serial, newTag) {
 };
 
 window.openCOValueModal = async function(serial) {
-  const snap = await get(ref(db, `users/${serial}/value`));
-  const curVal = snap.exists() ? snap.val() : '';
+  const snap = await get(ref(db, `users/${serial}`));
+  const u = snap.exists() ? snap.val() : {};
+  const curVal = u.value || getAutoValueForScore(u.score || 0);
+  const autoTier = getAutoValueForScore(u.score || 0);
   showModal(`
-    <h3>📝 CO Value (Displayed near score)</h3>
-    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Does not auto-delete (*bold* / _italic_ supported).</p>
-    <textarea class="input" id="coValInp" rows="4" placeholder="Write value...">${esc(curVal)}</textarea>
-    <button class="btn btn-success" onclick="saveCOValue(${jsArg(serial)})">Save Value</button>
+    <h3>📝 Value (Auto & Manual)</h3>
+    <p style="font-size:12px;color:var(--muted);margin:6px 0;">Auto Tier for Score (${u.score || 0}): <b>${esc(autoTier)}</b></p>
+    <textarea class="input" id="coValInp" rows="3" placeholder="Write manual value...">${esc(curVal)}</textarea>
+    <button class="btn btn-success" onclick="saveCOValue(${jsArg(serial)})">Save Manual Value</button>
+    <button class="btn btn-warning" onclick="saveCOValue(${jsArg(serial)}, ${jsArg(autoTier)})">🔄 Reset to Auto Tier (${esc(autoTier)})</button>
     <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
   `);
 };
 
-window.saveCOValue = async function(serial) {
-  const v = $('coValInp').value.trim();
+window.saveCOValue = async function(serial, forcedVal = null) {
+  const v = forcedVal !== null ? forcedVal : $('coValInp').value.trim();
   await update(ref(db, 'users/' + serial), { value: v });
   if ($(`val_${serial}`)) $(`val_${serial}`).innerHTML = v ? linkifyEsc(v) : '(Empty)';
   closeModal();
@@ -9296,7 +10205,11 @@ window.triggerSmartQuestReset = async function() {
     const snap = await get(ref(db, 'users'));
     if(snap.exists()) {
       let updates = {};
-      Object.keys(snap.val()).forEach(serial => { updates[`users/${serial}/score`] = 0; });
+      const zeroVal = getAutoValueForScore(0);
+      Object.keys(snap.val()).forEach(serial => {
+        updates[`users/${serial}/score`] = 0;
+        updates[`users/${serial}/value`] = zeroVal;
+      });
       await update(ref(db), updates);
     }
     playCustomSound('alert');
